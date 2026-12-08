@@ -317,6 +317,11 @@
           <div><label class="lbl">Teléfono</label><input data-set="bizPhone" class="field w-full"></div>
           <div><label class="lbl">Dirección</label><input data-set="bizAddress" class="field w-full"></div>
         </div>
+        <div>
+          <label class="lbl">Alias para transferencias</label>
+          <input data-set="bizAlias" class="field w-full font-mono" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="ej: confort.car.mp">
+          <p class="text-xs text-base-400 mt-1">Sale en el ticket solo cuando el cliente paga por transferencia.</p>
+        </div>
         <div><label class="lbl">Mensaje al pie del ticket</label><input data-set="ticketFooter" class="field w-full"></div>
       </div>
 
@@ -599,7 +604,7 @@ async function loadBase(){
     q(db.from('profiles').select('id,name,role,active,username').eq('business_id', biz).order('name'), 'No se pudo leer el equipo')
   ]);
   state.business = b;
-  state.settings = { bizName:b.name, bizSub:b.subtitle, bizPhone:b.phone, bizAddress:b.address, ticketFooter:b.ticket_footer };
+  state.settings = { bizName:b.name, bizSub:b.subtitle, bizPhone:b.phone, bizAddress:b.address, ticketFooter:b.ticket_footer, bizAlias:b.transfer_alias || '' };
   state.services = services.map(x => ({ id:x.id, cat:x.category, name:x.name, price:Number(x.price), sort:x.sort }));
   state.workers  = workers;
   renderBiz();
@@ -1143,6 +1148,8 @@ $('#btnExport').onclick = () => {
 };
 
 // ---------- 8. TICKET ----------
+/** Alias a mostrar en el ticket: solo si pagó por transferencia y el administrador lo cargó. */
+const ticketAlias = j => (j.method === 'Transferencia' && state.settings.bizAlias) ? state.settings.bizAlias : '';
 function discountLabel(j){ return j.discountType === 'percent' ? `Descuento (${j.discountValue}%)` : 'Descuento'; }
 
 /** Texto con formato de WhatsApp (*negrita*). */
@@ -1159,7 +1166,9 @@ function ticketText(j){
   j.items.forEach(i => L.push(`• ${i.name}${i.qty>1?` (x${i.qty})`:''}: ${money(i.price*i.qty)}`));
   L.push('──────────────', `Subtotal: ${money(j.subtotal)}`);
   if (j.discountAmount) L.push(`${discountLabel(j)}: -${money(j.discountAmount)}`);
-  L.push(`*TOTAL: ${money(j.total)}*`, `Método de pago: ${j.method}`, `Atendido por: ${j.workerName}`);
+  L.push(`*TOTAL: ${money(j.total)}*`, `Método de pago: ${j.method}`);
+  if (ticketAlias(j)) L.push(`Alias para transferir: *${ticketAlias(j)}*`);
+  L.push(`Atendido por: ${j.workerName}`);
   if (s.ticketFooter) L.push('', s.ticketFooter);
   return L.join('\n');
 }
@@ -1187,6 +1196,9 @@ function ticketHtml(j){
     <div style="border-top:2px solid #111;margin:6px 0"></div>
     ${row('<b style="font-size:15px">TOTAL</b>', `<b style="font-size:17px">${money(j.total)}</b>`)}
     ${row('Pago', esc(j.method))}
+    ${ticketAlias(j) ? `<div style="margin:6px 0;padding:8px 10px;border:1.5px dashed #5b5bd6;border-radius:10px;background:#f3f3fd">
+      <div style="font-size:11px;color:#555">Alias para transferir</div>
+      <div style="font-weight:700;font-size:15px;word-break:break-all">${esc(ticketAlias(j))}</div></div>` : ''}
     ${row('Atendió', esc(j.workerName))}
     ${s.ticketFooter ? `<div class="sep"></div><div style="text-align:center">${esc(s.ticketFooter)}</div>` : ''}`;
 }
@@ -1330,7 +1342,17 @@ function ticketCanvas(j){
   if (j.discountAmount) row(discountLabel(j), '-' + money(j.discountAmount));
   sep(false, 2);
   row('TOTAL', money(j.total), 18, true);
-  row('Pago', j.method); row('Atendió', j.workerName);
+  row('Pago', j.method);
+  if (ticketAlias(j)){
+    const al = ticketAlias(j);
+    ops.push({ h:62, f:c=>{
+      c.save(); c.fillStyle = '#f3f3fd'; c.strokeStyle = '#5b5bd6'; c.lineWidth = 1.5; c.setLineDash([5,4]);
+      c.beginPath(); if (c.roundRect) c.roundRect(P, 4, W-2*P, 52, 10); else c.rect(P, 4, W-2*P, 52); c.fill(); c.stroke(); c.restore();
+      c.textAlign = 'left'; c.fillStyle = '#555'; c.font = mono(11); c.fillText('Alias para transferir', P+12, 12);
+      c.fillStyle = '#111'; c.font = mono(16, true); c.fillText(al, P+12, 30);
+    }});
+  }
+  row('Atendió', j.workerName);
   if (s.ticketFooter){ sep(); center(s.ticketFooter, 12); }
 
   const H = P*2 + sum(ops, o => o.h) + 10;
@@ -1388,7 +1410,7 @@ function renderAjustes(){
     </div>`).join('');
   $('#catList').innerHTML = cats.map(c => `<option value="${esc(c)}">`).join('');
 }
-const BIZ_COLUMNS = { bizName:'name', bizSub:'subtitle', bizPhone:'phone', bizAddress:'address', ticketFooter:'ticket_footer' };
+const BIZ_COLUMNS = { bizName:'name', bizSub:'subtitle', bizPhone:'phone', bizAddress:'address', ticketFooter:'ticket_footer', bizAlias:'transfer_alias' };
 $('#view-ajustes').addEventListener('change', async e=>{
   const t = e.target, d = t.dataset, v = t.value.trim();
   let r;
