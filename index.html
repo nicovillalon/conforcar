@@ -575,7 +575,8 @@ function emptyState(){
 function rowToJob(r){
   return {
     id:r.id, num:Number(r.num), date:r.date, workerId:r.worker_id, workerName:r.worker_name,
-    items:(r.items || []).map(i => ({ serviceId:i.service_id || null, cat:i.category || '', name:i.name, price:Number(i.price) || 0, qty:Number(i.qty) || 1 })),
+    items:(r.items || []).map(i => ({ serviceId:i.service_id || null, cat:i.category || '', name:i.name, price:Number(i.price) || 0, qty:Number(i.qty) || 1,
+                                     insumo:!!i.insumo, desc:i.desc || '' })),
     subtotal:Number(r.subtotal), discountType:r.discount_type, discountValue:Number(r.discount_value),
     discountAmount:Number(r.discount_amount), total:Number(r.total), method:r.method,
     commission:Number(r.commission || 0), commissionPct:Number(r.commission_pct || 0),
@@ -585,7 +586,8 @@ function rowToJob(r){
 function jobToRow(j){
   return {
     business_id: state.business.id, date:j.date, worker_id:j.workerId, worker_name:j.workerName,
-    items: j.items.map(i => ({ service_id:i.serviceId, category:i.cat, name:i.name, price:i.price, qty:i.qty })),
+    items: j.items.map(i => ({ service_id:i.serviceId, category:i.cat, name:i.name, price:i.price, qty:i.qty,
+                               ...(i.insumo ? { insumo:true, desc:i.desc || '' } : {}) })),
     subtotal:j.subtotal, discount_type:j.discountType, discount_value:j.discountValue, discount_amount:j.discountAmount,
     total:j.total, method:j.method, client:j.client, phone:j.phone, notes:j.notes
   };
@@ -878,6 +880,13 @@ function renderMsList(){
         <span class="font-mono text-sm ${on?'text-accent':'text-slate-300'}">${money(s.price)}</span>
       </button>`; }).join('')}`).join('');
   if (!match.length) html = `<p class="px-3 py-4 text-sm text-base-400">No hay servicios que coincidan.</p>`;
+  // Insumo: siempre disponible arriba, con precio a cargar a mano (se puede agregar más de uno)
+  const nIns = form.items.filter(i => i.insumo).length;
+  html = `<button type="button" id="msInsumo" class="w-full flex items-center gap-3 px-3 py-3 text-left hover:bg-base-700 border-b border-base-600 bg-neon/15">
+      <span class="w-5 h-5 rounded-full bg-black text-neon grid place-items-center shrink-0 text-sm font-black leading-none">+</span>
+      <span class="flex-1 text-sm"><b>Insumo</b> <span class="text-base-400">— el precio lo ponés vos</span></span>
+      ${nIns ? `<span class="text-xs font-semibold text-accent">${nIns} agregado${nIns===1?'':'s'}</span>` : ''}
+    </button>` + html;
   if (q) html += `<button type="button" id="msCustom" class="w-full px-3 py-3 text-left text-sm text-accent hover:bg-base-700 border-t border-base-600">+ Agregar “${esc($('#msSearch').value.trim())}” como servicio manual</button>`;
   $('#msList').innerHTML = html;
   $('#msCount').innerHTML = form.items.length ? `
@@ -898,11 +907,14 @@ function renderSelected(){
   $('#msTriggerText').textContent = n ? form.items[0].name + (n > 1 ? `  + ${n-1} más` : '') : 'Buscar y seleccionar servicios…';
   $('#msTriggerText').classList.toggle('text-base-400', !n);
   $('#selList').innerHTML = form.items.map((it, i) => `
-    <li class="card-soft !rounded-2xl p-3">
+    <li class="${it.insumo ? 'bg-neon/20 rounded-2xl' : 'card-soft !rounded-2xl'} p-3">
       <div class="flex items-start gap-2">
         <div class="flex-1 min-w-0">
-          <p class="text-sm font-semibold leading-tight">${esc(it.name)}</p>
-          <p class="text-[11px] text-base-400">${esc(it.cat || 'Servicio manual')}</p>
+          ${it.insumo ? `
+          <p class="text-sm font-semibold leading-tight">Insumo</p>
+          <input data-idesc="${i}" value="${esc(it.desc)}" maxlength="60" placeholder="¿Qué insumo? (opcional, ej: pila CR2032)" class="mt-1 w-full bg-white border border-transparent rounded-full px-3 py-1.5 text-sm focus:outline-none focus:border-accent">`
+          : `<p class="text-sm font-semibold leading-tight">${esc(it.name)}</p>
+          <p class="text-[11px] text-base-400">${esc(it.cat || 'Servicio manual')}</p>`}
         </div>
         <button type="button" data-rm="${i}" title="Quitar" class="w-7 h-7 rounded hover:bg-red-50 hover:text-red-600 text-base-400 shrink-0">&times;</button>
       </div>
@@ -915,7 +927,8 @@ function renderSelected(){
         <span class="text-xs text-base-400">×</span>
         <div class="relative flex-1">
           <span class="absolute left-3 top-1/2 -translate-y-1/2 text-base-400 text-sm">$</span>
-          <input data-price="${i}" type="number" min="0" step="any" value="${it.price}" class="w-full bg-white border border-transparent rounded-full pl-6 pr-3 py-1.5 font-mono text-sm text-right focus:outline-none focus:border-accent">
+          <input data-price="${i}" type="number" min="0" step="any" inputmode="decimal" value="${it.insumo && !it.price ? '' : it.price}" placeholder="${it.insumo ? 'Precio' : '0'}"
+            class="w-full bg-white border ${it.insumo && !it.price ? 'border-red-300' : 'border-transparent'} rounded-full pl-6 pr-3 py-1.5 font-mono text-sm text-right focus:outline-none focus:border-accent">
         </div>
         <span class="font-mono font-bold text-sm w-24 text-right">${money(it.price*it.qty)}</span>
       </div>
@@ -931,6 +944,12 @@ $('#msSearch').addEventListener('keydown', e=>{
 });
 $('#msList').addEventListener('click', e=>{
   const b = e.target.closest('[data-ms]'); if (b) return toggleService(b.dataset.ms);
+  if (e.target.closest('#msInsumo')){
+    form.items.push({ serviceId:null, cat:'Insumo', name:'Insumo', desc:'', price:0, qty:1, insumo:true });
+    renderMsList(); renderSelected(); closeMs();
+    setTimeout(()=>{ const li = $$('#selList li').pop(); const inp = li?.querySelector('[data-price]'); inp?.focus(); li?.scrollIntoView({ block:'center', behavior:'smooth' }); }, 30);
+    return toast('Escribí el precio del insumo');
+  }
   if (e.target.closest('#msCustom')){
     form.items.push({ serviceId:null, cat:'', name:$('#msSearch').value.trim(), price:0, qty:1 });
     $('#msSearch').value=''; renderMsList(); renderSelected(); closeMs();
@@ -945,6 +964,10 @@ $('#selList').addEventListener('click', e=>{
   const q = e.target.closest('[data-qty]'); if (q){ const it = form.items[+q.dataset.qty]; it.qty = Math.max(1, it.qty + +q.dataset.d); renderSelected(); }
 });
 $('#selList').addEventListener('input', e=>{
+  const d = e.target.dataset.idesc;
+  if (d !== undefined){   // descripción del insumo: se muestra en el ticket como "Insumo · pila CR2032"
+    const it = form.items[+d]; it.desc = e.target.value.trim(); it.name = it.desc ? `Insumo · ${it.desc}` : 'Insumo'; return;
+  }
   const i = e.target.dataset.price; if (i === undefined) return;
   form.items[+i].price = Math.max(0, parseFloat(e.target.value) || 0);
   e.target.closest('li').querySelector('.w-24').textContent = money(form.items[+i].price * form.items[+i].qty);
@@ -967,6 +990,10 @@ $('#jobForm').addEventListener('submit', async e=>{
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return toast('Elegí la fecha', 'error');
   if (!form.items.length) return toast('Seleccioná al menos un servicio', 'error');
   if (form.items.some(i => !i.name)) return toast('Hay un servicio sin nombre', 'error');
+  if (form.items.some(i => i.insumo && !(i.price > 0))){
+    const inp = $$('#selList [data-price]')[form.items.findIndex(i => i.insumo && !(i.price > 0))]; inp?.focus();
+    return toast('Poné el precio del insumo', 'error');
+  }
 
   const t = calcTotals();
   const data = {
