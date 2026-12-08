@@ -347,7 +347,7 @@
         <div>
           <label class="lbl">Link para dejar reseñas</label>
           <input data-set="bizReview" type="url" class="field w-full" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="ej: https://g.page/r/XXXXXXXX/review">
-          <p class="text-xs text-base-400 mt-1">Sale al pie del ticket con "¿Te gustó el servicio? Dejanos tu reseña". En Google: Perfil de Empresa → <b>Pedir reseñas</b> → copiar el link.</p>
+          <p class="text-xs text-base-400 mt-1">Podés pegar el link del local en Google Maps (aunque sea largo): la app lo convierte en uno corto que abre directo "escribir reseña". En el ticket solo se ve el texto; el link va en el mensaje.</p>
         </div>
         <div><label class="lbl">Mensaje al pie del ticket</label><input data-set="ticketFooter" class="field w-full"></div>
       </div>
@@ -1242,9 +1242,22 @@ $('#btnExport').onclick = () => {
 const ticketAlias = j => (j.method === 'Transferencia' && state.settings.bizAlias) ? state.settings.bizAlias : '';
 /** Link de reseñas (si el administrador lo cargó) y su texto. */
 const REVIEW_TEXT = '¿Te gustó el servicio? Dejanos tu reseña ⭐';
+/**
+ * Link largo de Google Maps → link corto que abre directo la ventana de "escribir reseña".
+ * El link largo trae el identificador del lugar ("!1s0x…:0x…"); el Place ID de Google ("ChIJ…")
+ * es esa misma pareja de números codificada, así que se puede armar sin consultar a Google.
+ */
+function googleReviewLink(u){
+  const m = String(u).match(/!1s(0x[0-9a-f]+):(0x[0-9a-f]+)/i);
+  if (!m) return u;
+  const le = h => { let v = BigInt(h); const o = []; for (let i = 0; i < 8; i++){ o.push(Number(v & 255n)); v >>= 8n; } return o; };
+  const bytes = [0x0a, 0x12, 0x09, ...le(m[1]), 0x11, ...le(m[2])];
+  const pid = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return 'https://search.google.com/local/writereview?placeid=' + pid;
+}
 const reviewUrl = () => state.settings.bizReview || '';
 const shortUrl = u => u.replace(/^https?:\/\//i, '').replace(/\/$/, '');
-const reviewMessage = () => reviewUrl() ? `${REVIEW_TEXT}\n${reviewUrl()}` : '';
+const reviewMessage = () => reviewUrl() ? `${REVIEW_TEXT}\n👉 ${reviewUrl()}` : '';
 function discountLabel(j){ return j.discountType === 'percent' ? `Descuento (${j.discountValue}%)` : 'Descuento'; }
 
 /** Texto con formato de WhatsApp (*negrita*). */
@@ -1264,7 +1277,7 @@ function ticketText(j){
   L.push(`*TOTAL: ${money(j.total)}*`, `Método de pago: ${j.method}`);
   if (ticketAlias(j)) L.push(`Alias para transferir: *${ticketAlias(j)}*`);
   L.push(`Atendido por: ${j.workerName}`);
-  if (reviewUrl()) L.push('', `*${REVIEW_TEXT}*`, reviewUrl());
+  if (reviewUrl()) L.push('', `*${REVIEW_TEXT}*`, `👉 ${reviewUrl()}`);
   if (s.ticketFooter) L.push('', s.ticketFooter);
   return L.join('\n');
 }
@@ -1299,7 +1312,7 @@ function ticketHtml(j){
     ${reviewUrl() ? `<div class="sep"></div>
       <div style="text-align:center;padding:8px 10px;border-radius:12px;background:#f3f3fd">
         <div style="font-weight:700">${esc(REVIEW_TEXT)}</div>
-        <a href="${esc(reviewUrl())}" target="_blank" rel="noopener" style="color:#4545c0;font-size:11px;word-break:break-all">${esc(shortUrl(reviewUrl()))}</a>
+        <a href="${esc(reviewUrl())}" target="_blank" rel="noopener" style="color:#4545c0;font-size:12px;font-weight:700">Dejar reseña en Google</a>
       </div>` : ''}
     ${s.ticketFooter ? `<div class="sep"></div><div style="text-align:center">${esc(s.ticketFooter)}</div>` : ''}`;
 }
@@ -1460,9 +1473,8 @@ function ticketCanvas(j){
     sep();
     // Recuadro lila con la invitación y la dirección (la dirección se corta por caracteres: no tiene espacios)
     const txt = wrap(REVIEW_TEXT, mono(13, true), W-2*P-24);
-    tmp.font = mono(11); const url = shortUrl(reviewUrl()), urlLines = []; let cur = '';
-    for (const ch of url){ if (tmp.measureText(cur + ch).width > W-2*P-24){ urlLines.push(cur); cur = ch; } else cur += ch; }
-    if (cur) urlLines.push(cur);
+    // La imagen no admite links: se indica que el link está en el mensaje
+    const urlLines = wrap('👇 Tocá el link del mensaje', mono(11), W-2*P-24);
     const boxH = 14 + txt.length*20 + urlLines.length*16 + 8;
     ops.push({ h: boxH + 8, f:c=>{
       c.save(); c.fillStyle = '#f3f3fd'; c.beginPath(); if (c.roundRect) c.roundRect(P, 0, W-2*P, boxH, 12); else c.rect(P, 0, W-2*P, boxH); c.fill(); c.restore();
@@ -1491,7 +1503,8 @@ function ticketCanvas(j){
 }
 
 // ---------- 8b. LIQUIDACIÓN DE COMISIONES (admin) ----------
-let liq = { workerId:null, period:'month', from:'', to:'', jobs:[] };
+const LIQ_LOCAL = '__local';   // opción "Resumen del local" (lo que le queda al administrador)
+let liq = { workerId:LIQ_LOCAL, period:'month', from:'', to:'', jobs:[] };
 const liqWorkers = () => state.workers.filter(w => w.role === 'worker').sort((a,b) => (b.active - a.active) || a.name.localeCompare(b.name));
 function liqBounds(){
   const now = new Date(), t = todayStr();
@@ -1508,22 +1521,23 @@ function liqBounds(){
 const effPct = j => j.total ? Math.round(j.commission / j.total * 1000) / 10 : 0;   // % real del trabajo
 async function reloadLiq(){
   const ws = liqWorkers();
-  if (!liq.workerId || !ws.some(w => w.id === liq.workerId)) liq.workerId = ws.find(w => w.active)?.id || ws[0]?.id || null;
+  if (liq.workerId !== LIQ_LOCAL && !ws.some(w => w.id === liq.workerId)) liq.workerId = LIQ_LOCAL;
   liq.jobs = [];
   renderLiq();
-  if (!liq.workerId) return;
   const [f, t] = liqBounds();
-  const r = await run(() => fetchJobs(f, t, liq.workerId));
+  const r = await run(() => fetchJobs(f, t, liq.workerId === LIQ_LOCAL ? null : liq.workerId));
   if (r !== FAIL && view === 'liq'){ liq.jobs = r.sort((a,b) => a.date.localeCompare(b.date) || a.num - b.num); renderLiq(); }
 }
 function renderLiq(){
   const ws = liqWorkers();
-  $('#liqWorkers').innerHTML = ws.length ? ws.map(w => `<button data-liq-w="${w.id}" aria-pressed="${liq.workerId===w.id}" class="chip px-4 py-2 rounded-full border border-base-500 bg-base-900 text-sm ${w.active?'':'opacity-60'}">${esc(w.name)} · ${Number(w.commission_pct||0)}%${w.active?'':' (baja)'}</button>`).join('')
-    : '<p class="text-sm text-base-400">Todavía no hay cerrajeros. Crealos en Ajustes → Equipo.</p>';
+  $('#liqWorkers').innerHTML =
+    `<button data-liq-w="${LIQ_LOCAL}" aria-pressed="${liq.workerId===LIQ_LOCAL}" class="chip px-4 py-2 rounded-full border border-base-500 bg-base-900 text-sm font-semibold">🏠 Resumen del local</button>` +
+    ws.map(w => `<button data-liq-w="${w.id}" aria-pressed="${liq.workerId===w.id}" class="chip px-4 py-2 rounded-full border border-base-500 bg-base-900 text-sm ${w.active?'':'opacity-60'}">${esc(w.name)} · ${Number(w.commission_pct||0)}%${w.active?'':' (baja)'}</button>`).join('');
   $('#liqPeriods').innerHTML = [['week','Esta semana'],['lastweek','Semana pasada'],['month','Este mes'],['lastmonth','Mes pasado'],['custom','Elegir fechas']].map(([id,l]) =>
     `<button data-liq-p="${id}" class="px-5 py-2 text-sm rounded-full ${liq.period===id?'bg-neon text-black font-semibold':'bg-base-700 text-slate-300 hover:bg-base-600'}">${l}</button>`).join('');
   $('#liqRange').classList.toggle('hidden', liq.period !== 'custom'); $('#liqRange').classList.toggle('flex', liq.period === 'custom');
   const [f, t, label] = liqBounds(); $('#liqFrom').value = f; $('#liqTo').value = t;
+  if (liq.workerId === LIQ_LOCAL) return renderLiqLocal(f, t, label);
   const w = workerById(liq.workerId);
   if (!w){ ['#liqKpis','#liqDetail','#liqNotice'].forEach(x => $(x).innerHTML = ''); $('#liqTitle').textContent = ''; return; }
 
@@ -1562,6 +1576,54 @@ function renderLiq(){
           <td class="px-4 py-3 text-right font-mono text-accent">${money(owed)}</td></tr></tfoot>
       </table></div>`;
 }
+/** Agrupa los trabajos del período por persona: facturado, comisión y lo que le deja al local. */
+function liqLocalRows(){
+  const by = new Map();
+  liq.jobs.forEach(j => {
+    const r = by.get(j.workerId) || { id:j.workerId, name: workerById(j.workerId)?.name || j.workerName, role: workerById(j.workerId)?.role || 'worker', n:0, billed:0, comm:0 };
+    r.n++; r.billed += j.total; r.comm += j.commission; by.set(j.workerId, r);
+  });
+  // Primero el administrador (vos), después los cerrajeros por lo que facturaron
+  return [...by.values()].sort((a,b) => (a.role === 'admin' ? -1 : b.role === 'admin' ? 1 : b.billed - a.billed));
+}
+function renderLiqLocal(f, t, label){
+  const jobs = liq.jobs, billed = sum(jobs, j => j.total), comm = sum(jobs, j => j.commission), mine = billed - comm;
+  const own = sum(jobs.filter(j => workerById(j.workerId)?.role === 'admin'), j => j.total);
+  const byM = m => money(sum(jobs.filter(j => j.method === m), j => j.total));
+  $('#liqNotice').innerHTML = '';
+  $('#liqTitle').textContent = `Resumen del local · ${label}: del ${fmtDate(f)} al ${fmtDate(t)}`;
+  const kpi = (l, v, sub='', main=false) => `<div class="${main?'glow rounded-[1.6rem] col-span-2 xl:col-span-1':'card-soft bubble'} p-5 min-h-[140px] flex flex-col">
+      <p class="text-sm font-medium ${main?'text-white/85':'text-slate-300'}">${l}</p>
+      <p class="text-3xl sm:text-4xl font-semibold tracking-tight mt-auto pt-5">${v}</p>
+      ${sub?`<p class="text-xs mt-1 ${main?'text-white/80':'text-slate-300'}">${sub}</p>`:''}</div>`;
+  $('#liqKpis').innerHTML =
+    kpi('Te queda a vos', money(mine), `${billed ? Math.round(mine/billed*100) : 0}% de lo facturado`, true) +
+    kpi('Facturado total', money(billed), `${jobs.length} trabajo${jobs.length===1?'':'s'} · Efect. ${byM('Efectivo')} · Transf. ${byM('Transferencia')} · Tarj. ${byM('Tarjeta')}`) +
+    kpi('Comisiones a pagar', money(comm), 'a tus cerrajeros') +
+    kpi('Tus trabajos', money(own), 'lo que facturaste vos (sin comisión)');
+  const rows = liqLocalRows();
+  $('#liqDetail').innerHTML = !jobs.length
+    ? '<div class="p-10 text-center text-base-400"><p class="font-semibold">No hay trabajos en este período</p></div>'
+    : `<div class="overflow-x-auto scroll-thin"><table class="w-full text-sm">
+        <thead class="text-left text-xs uppercase tracking-wider text-base-400 bg-base-700/50"><tr>
+          <th class="px-4 py-3">Quién</th><th class="px-4 py-3 text-right">Trabajos</th><th class="px-4 py-3 text-right">Facturado</th>
+          <th class="px-4 py-3 text-right">Comisión</th><th class="px-4 py-3 text-right">Queda para vos</th></tr></thead>
+        <tbody class="divide-y divide-base-600">${rows.map(r => `<tr ${r.role==='admin'?'':`data-liq-w="${r.id}" class="cursor-pointer hover:bg-base-700/40"`}>
+          <td class="px-4 py-3 font-semibold">${esc(r.name)} <span class="text-xs font-normal text-base-400">${r.role==='admin'?'(vos)':'cerrajero'}</span></td>
+          <td class="px-4 py-3 text-right font-mono">${r.n}</td>
+          <td class="px-4 py-3 text-right font-mono whitespace-nowrap">${money(r.billed)}</td>
+          <td class="px-4 py-3 text-right font-mono whitespace-nowrap ${r.comm?'text-accent':'text-base-400'}">${r.comm ? money(r.comm) : '—'}</td>
+          <td class="px-4 py-3 text-right font-mono font-bold whitespace-nowrap">${money(r.billed - r.comm)}</td></tr>`).join('')}
+        </tbody>
+        <tfoot><tr class="bg-soft font-semibold">
+          <td class="px-4 py-3">Total</td><td class="px-4 py-3 text-right font-mono">${jobs.length}</td>
+          <td class="px-4 py-3 text-right font-mono">${money(billed)}</td>
+          <td class="px-4 py-3 text-right font-mono text-accent">${money(comm)}</td>
+          <td class="px-4 py-3 text-right font-mono">${money(mine)}</td></tr></tfoot>
+      </table></div>
+      <p class="px-4 py-3 text-xs text-base-400 border-t border-base-600">Tocá un cerrajero para ver el detalle de sus trabajos.</p>`;
+}
+$('#liqDetail').addEventListener('click', e => { const tr = e.target.closest('[data-liq-w]'); if (tr){ liq.workerId = tr.dataset.liqW; reloadLiq(); } });
 $('#liqWorkers').addEventListener('click', e => { const b = e.target.closest('[data-liq-w]'); if (b){ liq.workerId = b.dataset.liqW; reloadLiq(); } });
 $('#liqPeriods').addEventListener('click', e => {
   const b = e.target.closest('[data-liq-p]'); if (!b) return;
@@ -1571,6 +1633,15 @@ $('#liqPeriods').addEventListener('click', e => {
 $('#liqFrom').onchange = e => { liq.from = e.target.value; reloadLiq(); };
 $('#liqTo').onchange   = e => { liq.to = e.target.value; reloadLiq(); };
 $('#btnLiqCsv').onclick = () => {
+  if (liq.workerId === LIQ_LOCAL){
+    if (!liq.jobs.length) return toast('No hay trabajos para exportar', 'error');
+    const [f, t, label] = liqBounds(), q = v => `"${String(v ?? '').replace(/"/g,'""')}"`, rows = liqLocalRows();
+    const billed = sum(liq.jobs, j => j.total), comm = sum(liq.jobs, j => j.commission);
+    const out = [[`Resumen del local - ${label} (${fmtDate(f)} al ${fmtDate(t)})`], [], ['Quién','Trabajos','Facturado','Comisión','Queda para el local'],
+      ...rows.map(r => [r.name + (r.role==='admin' ? ' (administrador)' : ''), r.n, r.billed, r.comm, r.billed - r.comm]),
+      [], ['TOTAL', liq.jobs.length, billed, comm, billed - comm]];
+    return download('\uFEFF' + out.map(r => r.map(q).join(';')).join('\n'), `resumen_local_${f}_${t}.csv`, 'text/csv;charset=utf-8');
+  }
   const w = workerById(liq.workerId); if (!w || !liq.jobs.length) return toast('No hay trabajos para exportar', 'error');
   const [f, t, label] = liqBounds(), q = v => `"${String(v ?? '').replace(/"/g,'""')}"`;
   const rows = [[`Liquidación ${w.name} - ${label} (${fmtDate(f)} al ${fmtDate(t)})`], [],
@@ -1580,6 +1651,20 @@ $('#btnLiqCsv').onclick = () => {
   download('﻿' + rows.map(r => r.map(q).join(';')).join('\n'), `liquidacion_${usernameFrom(w.name)}_${f}_${t}.csv`, 'text/csv;charset=utf-8');
 };
 $('#btnLiqPrint').onclick = () => {
+  if (liq.workerId === LIQ_LOCAL){
+    const [f, t, label] = liqBounds(), rows = liqLocalRows(), billed = sum(liq.jobs, j => j.total), comm = sum(liq.jobs, j => j.commission);
+    const td = 'style="padding:6px;border-bottom:1px solid #ddd"', tdr = 'style="padding:6px;border-bottom:1px solid #ddd;text-align:right"';
+    $('#printArea').innerHTML = `<div style="font-family:Satoshi,Arial,sans-serif;color:#111;padding:10px;max-width:760px;margin:0 auto">
+      <h1 style="font-size:20px;margin:0">${esc(state.settings.bizName)} — Resumen del local</h1>
+      <p style="margin:4px 0 14px;color:#555">${label}: del ${fmtDate(f)} al ${fmtDate(t)}</p>
+      <table style="width:100%;border-collapse:collapse;font-size:13px">
+        <tr style="background:#f0f0f7"><th ${td} align="left">Quién</th><th ${tdr}>Trabajos</th><th ${tdr}>Facturado</th><th ${tdr}>Comisión</th><th ${tdr}>Queda para el local</th></tr>
+        ${rows.map(r => `<tr><td ${td}>${esc(r.name)}${r.role==='admin'?' (administrador)':''}</td><td ${tdr}>${r.n}</td><td ${tdr}>${money(r.billed)}</td><td ${tdr}>${money(r.comm)}</td><td ${tdr}>${money(r.billed - r.comm)}</td></tr>`).join('')}
+        <tr style="font-weight:700"><td ${td}>Total</td><td ${tdr}>${liq.jobs.length}</td><td ${tdr}>${money(billed)}</td><td ${tdr}>${money(comm)}</td><td ${tdr}>${money(billed - comm)}</td></tr>
+      </table>
+      <p style="font-size:18px;margin-top:16px"><b>Queda para el local: ${money(billed - comm)}</b></p></div>`;
+    return window.print();
+  }
   const w = workerById(liq.workerId); if (!w) return;
   const [f, t, label] = liqBounds(), owed = sum(liq.jobs, j => j.commission), billed = sum(liq.jobs, j => j.total);
   const td = 'style="padding:5px 6px;border-bottom:1px solid #ddd"', tdr = 'style="padding:5px 6px;border-bottom:1px solid #ddd;text-align:right"';
@@ -1646,7 +1731,11 @@ $('#view-ajustes').addEventListener('change', async e=>{
   const t = e.target, d = t.dataset, v = t.value.trim();
   let r;
   if (d.set){
-    if (d.set === 'bizReview' && v && !/^https?:\/\//i.test(v)){ t.value = 'https://' + v; return t.dispatchEvent(new Event('change', { bubbles:true })); }
+    if (d.set === 'bizReview' && v){
+      let fixed = /^https?:\/\//i.test(v) ? v : 'https://' + v;
+      fixed = googleReviewLink(fixed);
+      if (fixed !== v){ t.value = fixed; if (fixed.includes('writereview')) toast('Convertí el link de Google Maps en uno corto para reseñas'); return t.dispatchEvent(new Event('change', { bubbles:true })); }
+    }
     r = await run(() => q(db.from('businesses').update({ [BIZ_COLUMNS[d.set]]: v }).eq('id', state.business.id), 'No se pudo guardar'));
     if (r !== FAIL){ state.settings[d.set] = v; renderBiz(); }
   } else if (d.wName){
