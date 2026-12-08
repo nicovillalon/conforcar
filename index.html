@@ -12,6 +12,8 @@
 
 <!-- Tailwind CSS vía CDN -->
 <script src="https://cdn.tailwindcss.com"></script>
+<!-- Supabase (base de datos en la nube + inicio de sesión) -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
   tailwind.config = { theme: { extend: {
     /* Estética clara: fondo blanco/gris, violeta como color principal, verde lima de acento, negro para acciones */
@@ -90,35 +92,29 @@
         </div>
         <h1 class="text-4xl font-semibold tracking-tight" data-biz-name></h1>
         <p class="text-sm text-base-400 mt-1" data-biz-sub></p>
-        <p class="text-base-400 mt-6">¿Cómo querés ingresar?</p>
       </div>
 
-      <div class="grid sm:grid-cols-2 gap-4">
-        <!-- Cerrajero -->
-        <div class="card p-6">
-          <div class="flex items-center gap-3 mb-4">
-            <div class="w-11 h-11 rounded-full bg-soft text-accent grid place-items-center">
-              <svg viewBox="0 0 24 24" class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
-            </div>
-            <div><h2 class="font-bold text-lg">Cerrajero</h2><p class="text-xs text-base-400">Cargar trabajos y ver los míos</p></div>
-          </div>
-          <div id="loginWorkers" class="grid gap-2"></div>
+      <!-- Ingreso con mail y contraseña (Supabase Auth). El rol sale de la base. -->
+      <form id="loginForm" class="card p-6 sm:p-8 max-w-md mx-auto space-y-4" autocomplete="on">
+        <div>
+          <h2 class="text-xl font-semibold">Ingresar</h2>
+          <p class="text-sm text-base-400">Con el mail y la contraseña que te dio el administrador.</p>
         </div>
-        <!-- Administrador -->
-        <div class="card p-6 flex flex-col">
-          <div class="flex items-center gap-3 mb-4">
-            <div class="w-11 h-11 rounded-full bg-neon text-black grid place-items-center">
-              <svg viewBox="0 0 24 24" class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
-            </div>
-            <div><h2 class="font-bold text-lg">Administrador</h2><p class="text-xs text-base-400">Historial general, recaudación y ajustes</p></div>
+        <div><label class="lbl" for="loginEmail">Mail</label><input id="loginEmail" type="email" autocomplete="username" required class="field w-full" placeholder="tu@mail.com"></div>
+        <div>
+          <label class="lbl" for="loginPass">Contraseña</label>
+          <div class="relative">
+            <input id="loginPass" type="password" autocomplete="current-password" required class="field w-full pr-12">
+            <button type="button" id="togglePass" class="absolute right-2 top-1/2 -translate-y-1/2 px-2 py-1 text-xs font-semibold text-base-400 hover:text-black">Ver</button>
           </div>
-          <p class="text-sm text-base-400 flex-1 mb-4">Acceso protegido con PIN. La primera vez vas a crear el tuyo.</p>
-          <button id="btnLoginAdmin" class="w-full rounded-full bg-black hover:bg-neutral-800 text-white font-semibold py-2 pl-6 pr-2 flex items-center justify-between">
-            <span>Ingresar como Administrador</span>
-            <span class="w-10 h-10 rounded-full bg-neon text-black grid place-items-center"><svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg></span>
-          </button>
         </div>
-      </div>
+        <p id="loginError" class="text-sm text-red-600 min-h-[1.25rem]"></p>
+        <button id="btnLogin" class="w-full rounded-full bg-black hover:bg-neutral-800 text-white font-semibold py-2 pl-6 pr-2 flex items-center justify-between disabled:opacity-60">
+          <span id="btnLoginText">Ingresar</span>
+          <span class="w-10 h-10 rounded-full bg-neon text-black grid place-items-center"><svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg></span>
+        </button>
+        <button type="button" id="btnForgot" class="w-full text-sm text-base-400 hover:text-black underline">¿Olvidaste tu contraseña?</button>
+      </form>
       <p class="text-center text-xs text-base-400 mt-8">Software de gestión provisto por <b class="text-slate-300">Zippy</b></p>
     </div>
   </div>
@@ -290,22 +286,18 @@
       </div>
 
       <div class="card p-5">
-        <h3 class="font-bold text-lg mb-1">Cerrajeros</h3>
-        <p class="text-xs text-base-400 mb-3">Opcional: un PIN por cerrajero para que nadie entre con el nombre de otro.</p>
+        <h3 class="font-bold text-lg mb-1">Equipo</h3>
+        <p class="text-xs text-base-400 mb-3">Podés cambiar el nombre que sale en los tickets y habilitar o deshabilitar el acceso de cada uno.</p>
         <div id="teamList" class="space-y-2 mb-3"></div>
-        <form id="addWorkerForm" class="flex gap-2">
-          <input id="newWorker" required placeholder="Nombre del cerrajero" class="field flex-1 text-sm">
-          <button class="px-4 rounded-full bg-black text-white font-semibold text-sm">Agregar</button>
-        </form>
+        <p class="text-xs text-base-400 bg-base-900 rounded-2xl p-3">Para sumar un cerrajero nuevo, pedíselo a <b class="text-slate-300">Zippy</b>: se le crea su usuario con mail y contraseña.</p>
         <div class="border-t border-base-600 mt-5 pt-4">
-          <button id="btnChangeAdminPin" class="w-full py-2.5 rounded-full bg-base-700 hover:bg-base-600 text-sm font-semibold">Cambiar PIN de administrador</button>
+          <button id="btnChangePass" class="w-full py-2.5 rounded-full bg-base-700 hover:bg-base-600 text-sm font-semibold">Cambiar mi contraseña</button>
         </div>
       </div>
 
       <div class="card p-5 xl:col-span-2">
         <div class="flex flex-wrap items-center gap-2 mb-1">
           <h3 class="font-bold text-lg mr-auto">Servicios y precios base</h3>
-          <button id="btnResetServices" class="text-xs text-base-400 hover:text-accent underline">Restaurar lista original</button>
         </div>
         <p class="text-xs text-base-400 mb-4">Los cambios se guardan solos. Los trabajos ya cargados conservan su precio.</p>
         <div id="svcManage" class="grid lg:grid-cols-2 gap-3 mb-4"></div>
@@ -319,13 +311,8 @@
 
       <div class="card p-5 xl:col-span-2">
         <h3 class="font-bold text-lg mb-1">Datos</h3>
-        <p class="text-xs text-base-400 mb-3">La información se guarda en este dispositivo (localStorage). Descargá un respaldo cada tanto.</p>
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-          <button id="btnBackup" class="py-2.5 rounded-full bg-base-700 hover:bg-base-600 text-sm font-semibold">Descargar respaldo</button>
-          <label class="py-2.5 rounded-full bg-base-700 hover:bg-base-600 text-sm font-semibold text-center cursor-pointer">Restaurar respaldo<input id="fileRestore" type="file" accept=".json" class="hidden"></label>
-          <button id="btnDemo" class="py-2.5 rounded-full bg-base-700 hover:bg-base-600 text-sm font-semibold">Cargar datos de ejemplo</button>
-          <button id="btnWipe" class="py-2.5 rounded-full border border-red-200 text-red-600 hover:bg-red-50 text-sm font-semibold">Borrar trabajos</button>
-        </div>
+        <p class="text-xs text-base-400 mb-3">Todo se guarda en la nube (Supabase): se ve igual desde cualquier celular o PC, y no se pierde si se cambia el dispositivo.</p>
+        <button id="btnExportAll" class="px-5 py-2.5 rounded-full bg-base-700 hover:bg-base-600 text-sm font-semibold">Descargar todo el historial (Excel/CSV)</button>
       </div>
     </div>
   </main>
@@ -334,17 +321,17 @@
   <nav id="mobileNav" class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-base-600 safe-bottom"></nav>
 </section>
 
-<!-- ===================== MODAL: PIN ===================== -->
-<div id="pinModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-  <form id="pinForm" class="fade-in w-full max-w-xs card p-6 text-center">
-    <h3 id="pinTitle" class="font-bold text-lg"></h3>
-    <p id="pinText" class="text-sm text-base-400 mb-4"></p>
-    <input id="pinInput" type="password" inputmode="numeric" maxlength="8" autocomplete="off" class="field w-full text-center text-2xl tracking-[.5em] font-mono mb-2">
-    <input id="pinInput2" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="Repetir PIN" class="hidden field w-full text-center text-2xl tracking-[.5em] font-mono mb-2 placeholder:text-sm placeholder:tracking-normal">
-    <p id="pinError" class="text-xs text-red-600 min-h-[1rem] mb-2"></p>
+<!-- ===================== MODAL: NUEVA CONTRASEÑA ===================== -->
+<div id="pwModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+  <form id="pwForm" class="fade-in w-full max-w-sm card p-6 space-y-3">
+    <h3 class="font-bold text-lg">Nueva contraseña</h3>
+    <p class="text-sm text-base-400">Mínimo 6 caracteres.</p>
+    <input id="pw1" type="password" autocomplete="new-password" placeholder="Nueva contraseña" class="field w-full">
+    <input id="pw2" type="password" autocomplete="new-password" placeholder="Repetir contraseña" class="field w-full">
+    <p id="pwError" class="text-xs text-red-600 min-h-[1rem]"></p>
     <div class="flex gap-2">
-      <button type="button" data-close="pinModal" class="flex-1 py-2.5 rounded-full bg-base-700 font-semibold">Cancelar</button>
-      <button class="flex-1 py-2.5 rounded-full bg-black hover:bg-neutral-800 text-white font-bold">Aceptar</button>
+      <button type="button" data-close="pwModal" class="flex-1 py-2.5 rounded-full bg-base-700 font-semibold">Cancelar</button>
+      <button class="flex-1 py-2.5 rounded-full bg-black hover:bg-neutral-800 text-white font-bold">Guardar</button>
     </div>
   </form>
 </div>
@@ -393,60 +380,130 @@
 </div>
 
 <div id="toast" class="hidden"></div>
+<!-- Indicador de "cargando" mientras se habla con la base -->
+<div id="loading" class="hidden fixed top-3 left-1/2 -translate-x-1/2 z-[65] px-4 py-2 rounded-full bg-black text-white text-xs font-semibold flex items-center gap-2 shadow-xl">
+  <span class="w-3 h-3 rounded-full border-2 border-white/40 border-t-neon animate-spin"></span> Sincronizando…
+</div>
 <!-- Zona que se imprime (solo el ticket) -->
 <div id="printArea"></div>
 
 <script>
 /* =====================================================================
-   Cerrajería · Gestión de trabajos y cobros
-   - Roles: Administrador (PIN) / Cerrajero (elige su nombre, PIN opcional)
-   - Varios servicios por trabajo, descuento $ o %, fecha sin hora
-   - Ticket: copiar para WhatsApp, abrir WhatsApp, imprimir/PDF, PNG
-   Todo se guarda en localStorage.
+   Cerrajería · Gestión de trabajos y cobros (provisto por Zippy)
+   - Datos en Supabase (PostgreSQL en la nube): se comparten entre dispositivos.
+   - Ingreso con mail y contraseña. El rol (admin / cerrajero) viene de la tabla "profiles".
+   - La seguridad la hace la base (Row Level Security): un cerrajero solo
+     puede leer y modificar sus trabajos, aunque alguien toque el código.
+   - Varios servicios por trabajo, descuento $ o %, fecha sin hora, ticket.
 ===================================================================== */
 
-// ---------- 1. DATOS INICIALES ----------
-const STORAGE_KEY = 'cerrajeria_tickets_v1';
-const SESSION_KEY = 'cerrajeria_tickets_session';
+// ---------- 1. CONEXIÓN ----------
+const SUPABASE_URL = 'https://jkoorbefxiflgmajrdyc.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_LH_n2JUrmqFla36nuU0YcA_t-CDj3D0';   // clave pública (pensada para ir en la página)
+const BRAND = { name:'Confort Car', sub:'Cerrajería automotor' };          // se muestra antes de iniciar sesión
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+  auth: { persistSession:true, autoRefreshToken:true, detectSessionInUrl:true }   // la sesión queda abierta en el dispositivo
+});
+
 const PAY_METHODS = ['Efectivo', 'Transferencia', 'Tarjeta'];
 const PAY_STYLE = { Efectivo:'text-emerald-600', Transferencia:'text-sky-700', Tarjeta:'text-violet-600' };
 
-const DEFAULT_SERVICES = [
-  ['Cambio de combinación','Cerradura 4 placas · Mostrador',22000], ['Cambio de combinación','Cerradura 4 placas · Domicilio',30000],
-  ['Cambio de combinación','Cerradura 6 placas · Mostrador',30000], ['Cambio de combinación','Cerradura 6 placas · Domicilio',40000],
-  ['Levantacristales','Reparación una guía',80000], ['Levantacristales','Reparación dos guías',110000],
-  ['Cerraduras de auto','Reparación complejidad nivel 1',80000], ['Cerraduras de auto','Reparación complejidad nivel 2',120000],
-  ['Cerraduras de auto','Reparación complejidad nivel 3',160000], ['Cerraduras de auto','Destrabe de puerta de auto',35000],
-  ['Cerraduras de auto','Destapizado de puerta de auto',25000],
-  ['Copia de llaves','Copia de llave sin chip',35000], ['Copia de llaves','Llave codificada Yale',80000],
-  ['Copia de llaves','Llave codificada MAPA',110000], ['Copia de llaves','Llave codificada 4A y MQB',160000],
-  ['Copia de llaves','Llave codificada con mando',220000],
-  ['Apertura de auto','Apertura con bolsa',40000], ['Apertura de auto','Apertura con ganzúa',90000],
-].map(([cat,name,price],i) => ({ id:'s'+(i+1), cat, name, price }));
-
-const freshState = () => ({
-  settings: { bizName:'Confort Car', bizSub:'Cerrajería automotor', bizPhone:'', bizAddress:'', ticketFooter:'¡Gracias por su confianza!', adminPin:null },
-  workers: [ { id:'w1', name:'Mauricio', pin:null }, { id:'w2', name:'Emanuel', pin:null } ],
-  services: structuredClone(DEFAULT_SERVICES),
-  jobs: [],      // { id, num, date:'YYYY-MM-DD', workerId, workerName, items:[{serviceId,cat,name,price,qty}], subtotal, discountType, discountValue, discountAmount, total, method, client, phone, notes, createdAt }
-  nextNum: 1
-});
-
 // ---------- 2. ESTADO ----------
-let state = loadState();
-let session = null;                  // { role:'admin' } | { role:'worker', workerId }
+let state = emptyState();
+const jobCache = new Map();          // todos los trabajos leídos, por id (para ticket / edición)
+let session = null;                  // { role:'admin'|'worker', workerId, profile }
 let view = 'cargar';
 let editingId = null;
 let form = { items:[], method:'Efectivo', dtype:'amount' };
 let filters = { period:'today', from:'', to:'', worker:'', q:'' };
 let currentTicket = null;
 
-function loadState(){
-  try { const r = localStorage.getItem(STORAGE_KEY); if (r){ const s = JSON.parse(r), b = freshState(); return { ...b, ...s, settings:{ ...b.settings, ...s.settings } }; } }
-  catch(e){ console.warn(e); }
-  return freshState();
+function emptyState(){
+  return {
+    business: null,
+    settings: { bizName:BRAND.name, bizSub:BRAND.sub, bizPhone:'', bizAddress:'', ticketFooter:'' },
+    workers: [],    // perfiles del negocio (el cerrajero solo ve el suyo)
+    services: [],
+    jobs: [],       // trabajos del período elegido en "Historial"
+    today: []       // trabajos de hoy (lista al costado del formulario)
+  };
 }
-function saveState(){ try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch(e){ toast('No se pudo guardar', 'error'); } }
+
+/* ----- Conversión entre la base (snake_case) y la app ----- */
+function rowToJob(r){
+  return {
+    id:r.id, num:Number(r.num), date:r.date, workerId:r.worker_id, workerName:r.worker_name,
+    items:(r.items || []).map(i => ({ serviceId:i.service_id || null, cat:i.category || '', name:i.name, price:Number(i.price) || 0, qty:Number(i.qty) || 1 })),
+    subtotal:Number(r.subtotal), discountType:r.discount_type, discountValue:Number(r.discount_value),
+    discountAmount:Number(r.discount_amount), total:Number(r.total), method:r.method,
+    client:r.client || '', phone:r.phone || '', notes:r.notes || ''
+  };
+}
+function jobToRow(j){
+  return {
+    business_id: state.business.id, date:j.date, worker_id:j.workerId, worker_name:j.workerName,
+    items: j.items.map(i => ({ service_id:i.serviceId, category:i.cat, name:i.name, price:i.price, qty:i.qty })),
+    subtotal:j.subtotal, discount_type:j.discountType, discount_value:j.discountValue, discount_amount:j.discountAmount,
+    total:j.total, method:j.method, client:j.client, phone:j.phone, notes:j.notes
+  };
+}
+const findJob = id => jobCache.get(id);
+const cacheJobs = list => { list.forEach(j => jobCache.set(j.id, j)); return list; };
+
+/* ----- Llamadas a la base con manejo de errores e indicador de carga ----- */
+const FAIL = Symbol('fail');
+function errorText(e, fallback){
+  const m = String(e?.message || '').toLowerCase();
+  if (m.includes('failed to fetch') || m.includes('network') || m.includes('load failed')) return 'Sin conexión a internet. Revisá la señal y probá de nuevo.';
+  if (m.includes('row-level security') || e?.code === '42501') return 'No tenés permiso para hacer eso.';
+  if (m.includes('jwt') || m.includes('session')) return 'Tu sesión venció. Volvé a ingresar.';
+  return fallback;
+}
+/** Ejecuta una consulta de Supabase y devuelve los datos; si falla, lanza un error con mensaje entendible. */
+async function q(query, fallback = 'No se pudo completar la operación'){
+  const { data, error } = await query;
+  if (error){ console.error(error); throw new Error(errorText(error, fallback)); }
+  return data;
+}
+let busyCount = 0;
+function busy(on){ busyCount = Math.max(0, busyCount + (on ? 1 : -1)); $('#loading').classList.toggle('hidden', busyCount === 0); }
+/** Corre una tarea con indicador de carga; si falla muestra el error y devuelve FAIL. */
+async function run(task){
+  busy(true);
+  try { return await task(); }
+  catch (e){ toast(e.message || 'Ocurrió un error', 'error'); return FAIL; }
+  finally { busy(false); }
+}
+
+/* ----- Lectura de datos ----- */
+async function loadBase(){
+  const biz = session.profile.business_id;
+  const [b, services, workers] = await Promise.all([
+    q(db.from('businesses').select('*').eq('id', biz).single(), 'No se pudieron leer los datos del negocio'),
+    q(db.from('services').select('*').eq('business_id', biz).eq('active', true).order('sort').order('name'), 'No se pudo leer la lista de servicios'),
+    q(db.from('profiles').select('id,name,role,active').eq('business_id', biz).order('name'), 'No se pudo leer el equipo')
+  ]);
+  state.business = b;
+  state.settings = { bizName:b.name, bizSub:b.subtitle, bizPhone:b.phone, bizAddress:b.address, ticketFooter:b.ticket_footer };
+  state.services = services.map(x => ({ id:x.id, cat:x.category, name:x.name, price:Number(x.price), sort:x.sort }));
+  state.workers  = workers;
+  renderBiz();
+}
+/** Trae los trabajos entre dos fechas (la base ya filtra lo que cada usuario puede ver). Pagina de a 1000. */
+async function fetchJobs(from, to){
+  const out = [], size = 1000;
+  for (let i = 0; ; i += size){
+    const rows = await q(
+      db.from('jobs').select('*').eq('business_id', state.business.id).gte('date', from).lte('date', to)
+        .order('date', { ascending:false }).order('num', { ascending:false }).range(i, i + size - 1),
+      'No se pudieron leer los trabajos');
+    out.push(...rows);
+    if (rows.length < size) break;
+  }
+  return cacheJobs(out.map(rowToJob));
+}
+async function loadJobs(){ const [f, t] = periodBounds(); state.jobs = await fetchJobs(f, t); }
+async function loadToday(){ const t = todayStr(); state.today = await fetchJobs(t, t); }
 
 // ---------- 3. UTILIDADES ----------
 const $  = (s, el=document) => el.querySelector(s);
@@ -458,6 +515,7 @@ const norm = s => String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/
 const isAdmin = () => session?.role === 'admin';
 const isDesktop = () => window.innerWidth >= 1024;
 const workerById = id => state.workers.find(w => w.id === id);
+const activeWorkers = () => state.workers.filter(w => w.active);
 const pad = n => String(n).padStart(2,'0');
 const sum = (a, f) => a.reduce((t, x) => t + (+f(x) || 0), 0);
 
@@ -468,7 +526,6 @@ const fmtDate = s => { const [y,m,d] = s.split('-'); return `${d}/${m}/${y}`; };
 const ticketNum = n => 'N° ' + String(n).padStart(5,'0');
 function weekStartStr(){ const d = new Date(); d.setDate(d.getDate() - ((d.getDay()+6)%7)); return dateStr(d); }
 function monthStartStr(){ const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-01`; }
-function hashPin(p){ let h=5381; const s='cerr:'+p; for (let i=0;i<s.length;i++) h=((h<<5)+h+s.charCodeAt(i))|0; return 'h'+(h>>>0).toString(36); }
 
 let toastT;
 function toast(msg, type='ok'){
@@ -491,74 +548,79 @@ function renderBiz(){
   document.title = (state.settings.bizName || 'Cerrajería') + ' · Trabajos y Cobros';
 }
 
-// ---------- 4. INGRESO POR ROL ----------
-function renderLogin(){
+// ---------- 4. INGRESO (mail + contraseña) ----------
+function showLogin(msg=''){
+  session = null; state = emptyState(); jobCache.clear();
   renderBiz();
-  $('#loginWorkers').innerHTML = state.workers.map(w => `
-    <button data-login-worker="${w.id}" class="w-full flex items-center gap-3 p-2 pr-4 rounded-full bg-base-900 border-2 border-transparent hover:border-accent text-left transition">
-      <span class="w-10 h-10 rounded-full bg-accent text-white grid place-items-center font-bold">${esc(w.name[0])}</span>
-      <span class="flex-1 font-semibold">${esc(w.name)}</span>${w.pin?'<span class="text-xs text-base-400">🔒 PIN</span>':''}
-    </button>`).join('') || '<p class="text-sm text-base-400">El administrador todavía no cargó cerrajeros.</p>';
+  $('#loginError').textContent = msg;
+  $('#btnLogin').disabled = false; $('#btnLoginText').textContent = 'Ingresar';
   $('#screen-login').classList.remove('hidden'); $('#screen-app').classList.add('hidden');
   document.body.classList.remove('admin');
 }
-/* Modal de PIN reutilizable: mode = 'admin-create' | 'admin-enter' | 'admin-change' | 'worker-enter' | 'worker-set' */
-let pinCtx = null;
-function openPin(mode, extra={}){
-  pinCtx = { mode, ...extra };
-  const w = extra.workerId && workerById(extra.workerId);
-  const cfg = {
-    'admin-create': ['Crear PIN de administrador', 'Elegí un PIN de 4 a 8 números.', true],
-    'admin-enter':  ['Administrador', 'Ingresá tu PIN', false],
-    'admin-change': ['Nuevo PIN de administrador', 'Ingresalo dos veces', true],
-    'worker-enter': [w?.name || '', 'Ingresá tu PIN', false],
-    'worker-set':   ['PIN de ' + (w?.name||''), 'De 4 a 8 números. Dejalo vacío y aceptá para quitarlo.', true],
-  }[mode];
-  $('#pinTitle').textContent = cfg[0]; $('#pinText').textContent = cfg[1];
-  $('#pinInput2').classList.toggle('hidden', !cfg[2]);
-  $('#pinInput').value = $('#pinInput2').value = ''; $('#pinError').textContent = '';
-  $('#pinModal').classList.remove('hidden'); setTimeout(()=>$('#pinInput').focus(), 50);
-}
-$('#pinForm').addEventListener('submit', e=>{
+$('#togglePass').onclick = () => { const p = $('#loginPass'); p.type = p.type === 'password' ? 'text' : 'password'; $('#togglePass').textContent = p.type === 'password' ? 'Ver' : 'Ocultar'; };
+$('#loginForm').addEventListener('submit', async e=>{
   e.preventDefault();
-  const p = $('#pinInput').value.trim(), p2 = $('#pinInput2').value.trim(), err = m => $('#pinError').textContent = m;
-  const { mode, workerId } = pinCtx;
-  if (mode === 'worker-set' && !p && !p2){ workerById(workerId).pin = null; saveState(); $('#pinModal').classList.add('hidden'); renderAjustes(); return toast('PIN quitado'); }
-  if (!/^\d{4,8}$/.test(p)) return err('El PIN debe tener de 4 a 8 números');
-  if (['admin-create','admin-change','worker-set'].includes(mode)){
-    if (p !== p2) return err('Los PIN no coinciden');
-    if (mode === 'worker-set') workerById(workerId).pin = hashPin(p); else state.settings.adminPin = hashPin(p);
-    saveState(); $('#pinModal').classList.add('hidden');
-    if (mode === 'admin-create') return startSession({ role:'admin' });
-    if (mode === 'worker-set') renderAjustes();
-    return toast('PIN guardado');
+  const email = $('#loginEmail').value.trim(), password = $('#loginPass').value;
+  $('#loginError').textContent = ''; $('#btnLogin').disabled = true; $('#btnLoginText').textContent = 'Ingresando…';
+  const { data, error } = await db.auth.signInWithPassword({ email, password });
+  if (error){
+    const m = error.message.toLowerCase();
+    $('#loginError').textContent = m.includes('invalid') ? 'Mail o contraseña incorrectos.'
+      : m.includes('confirm') ? 'Tu usuario todavía no está confirmado. Avisale al administrador.'
+      : errorText(error, 'No se pudo ingresar. Probá de nuevo.');
+    $('#btnLogin').disabled = false; $('#btnLoginText').textContent = 'Ingresar';
+    return;
   }
-  if (mode === 'admin-enter'){ if (hashPin(p) !== state.settings.adminPin) return err('PIN incorrecto'); $('#pinModal').classList.add('hidden'); return startSession({ role:'admin' }); }
-  if (mode === 'worker-enter'){ if (hashPin(p) !== workerById(workerId).pin) return err('PIN incorrecto'); $('#pinModal').classList.add('hidden'); return startSession({ role:'worker', workerId }); }
+  await enter(data.user);
 });
-$('#btnLoginAdmin').onclick = () => openPin(state.settings.adminPin ? 'admin-enter' : 'admin-create');
-$('#loginWorkers').addEventListener('click', e=>{
-  const b = e.target.closest('[data-login-worker]'); if (!b) return;
-  const w = workerById(b.dataset.loginWorker);
-  w.pin ? openPin('worker-enter', { workerId:w.id }) : startSession({ role:'worker', workerId:w.id });
-});
+$('#btnForgot').onclick = async () => {
+  const email = $('#loginEmail').value.trim();
+  if (!email) return $('#loginError').textContent = 'Escribí tu mail arriba y volvé a tocar "¿Olvidaste tu contraseña?".';
+  const r = await run(() => q(db.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname }), 'No se pudo enviar el mail'));
+  if (r !== FAIL) toast('Te mandamos un mail para crear una contraseña nueva');
+};
 
-/** Vuelve a leer los datos guardados (por si se cargaron trabajos en otra pestaña o ventana). */
-function reloadState(){ state = loadState(); }
-function startSession(s){
-  reloadState();
-  session = s;
-  // El cerrajero queda logueado en su dispositivo; el administrador siempre pide PIN al abrir.
-  if (s.role === 'worker') localStorage.setItem(SESSION_KEY, JSON.stringify(s)); else localStorage.removeItem(SESSION_KEY);
+/** Después de iniciar sesión: lee el perfil (rol y negocio) y abre el panel que corresponde. */
+async function enter(user){
+  const ok = await run(async () => {
+    const prof = await q(db.from('profiles').select('id,name,role,business_id,active').eq('id', user.id).maybeSingle(), 'No se pudo leer tu usuario');
+    if (!prof || !prof.active){
+      await db.auth.signOut();
+      showLogin('Tu usuario no está habilitado. Pedile al administrador que te dé acceso.');
+      return false;
+    }
+    session = { role: prof.role === 'admin' ? 'admin' : 'worker', workerId: prof.id, profile: prof };
+    await loadBase();
+    return true;
+  });
+  if (ok === true) startSession();
+  else if (ok === FAIL) showLogin('No se pudo conectar con la base. Revisá internet y probá de nuevo.');
+}
+function startSession(){
   filters = { period:'today', from:'', to:'', worker:'', q:'' };
   document.body.classList.toggle('admin', isAdmin());
   $('#screen-login').classList.add('hidden'); $('#screen-app').classList.remove('hidden');
-  $('#roleLabel').textContent = isAdmin() ? 'Panel de Administrador' : 'Cerrajero · ' + workerById(s.workerId).name;
+  $('#roleLabel').textContent = isAdmin() ? 'Panel de Administrador · ' + session.profile.name : 'Cerrajero · ' + session.profile.name;
   $$('.admin-only').forEach(el => el.classList.toggle('hidden', !isAdmin()));
   $$('.worker-only').forEach(el => el.classList.toggle('hidden', isAdmin()));
   resetForm(); $('#savedBar').classList.add('hidden'); lastSavedId = null; showView('cargar');
 }
-$('#btnLogout').onclick = () => { session = null; localStorage.removeItem(SESSION_KEY); closeMs(); renderLogin(); };
+$('#btnLogout').onclick = async () => { closeMs(); await db.auth.signOut(); showLogin(); };
+
+/* Nueva contraseña: al volver del mail de recuperación o desde Ajustes */
+function openPw(){ $('#pw1').value = $('#pw2').value = ''; $('#pwError').textContent = ''; $('#pwModal').classList.remove('hidden'); setTimeout(()=>$('#pw1').focus(), 50); }
+$('#pwForm').addEventListener('submit', async e=>{
+  e.preventDefault();
+  const a = $('#pw1').value, b = $('#pw2').value;
+  if (a.length < 6) return $('#pwError').textContent = 'Tiene que tener al menos 6 caracteres.';
+  if (a !== b) return $('#pwError').textContent = 'Las contraseñas no coinciden.';
+  const r = await run(() => q(db.auth.updateUser({ password:a }), 'No se pudo cambiar la contraseña'));
+  if (r !== FAIL){ $('#pwModal').classList.add('hidden'); toast('Contraseña actualizada'); }
+});
+db.auth.onAuthStateChange((event) => {
+  if (event === 'PASSWORD_RECOVERY') openPw();
+  if (event === 'SIGNED_OUT' && session) showLogin('Tu sesión se cerró. Volvé a ingresar.');
+});
 
 // ---------- 5. NAVEGACIÓN ----------
 const ICONS = {
@@ -575,15 +637,21 @@ function renderNav(){
       <span class="text-[11px] font-semibold">${l}</span></button>`).join('') + '</div>';
   $('#deskNav').innerHTML = items.map(([id,l]) => `<button data-view="${id}" class="px-4 py-2 rounded-full text-sm font-semibold ${view===id?'bg-black text-white':'text-base-400 hover:text-black hover:bg-base-700'}">${l}</button>`).join('');
 }
-function showView(v){
-  reloadState();
+async function showView(v){
   if (!isAdmin() && v === 'ajustes') v = 'cargar';
   view = v;
   ['cargar','trabajos','ajustes'].forEach(id => $('#view-'+id).classList.toggle('hidden', id !== v));
   renderNav();
-  if (v === 'cargar') renderSide();
-  if (v === 'trabajos') renderTrabajos();
+  // Se muestra lo que ya hay y se actualiza con la base
+  if (v === 'cargar'){ renderSide(); if (await run(loadToday) !== FAIL && view === 'cargar') renderSide(); }
+  if (v === 'trabajos'){ renderTrabajos(); if (await run(loadJobs) !== FAIL && view === 'trabajos') renderTrabajos(); }
   if (v === 'ajustes') renderAjustes();
+}
+/** Vuelve a leer la vista actual (al volver a la app o cada minuto). */
+async function refreshView(){
+  if (!session || document.visibilityState !== 'visible') return;
+  if (view === 'cargar'){ if (await run(loadToday) !== FAIL) renderSide(); }
+  if (view === 'trabajos'){ if (await run(loadJobs) !== FAIL) renderTrabajos(); }
 }
 document.addEventListener('click', e=>{ const b = e.target.closest('[data-view]'); if (b){ showView(b.dataset.view); window.scrollTo({ top:0 }); } });
 
@@ -604,8 +672,8 @@ function renderWorkerField(selected){
   $('#fWorkerFixed').classList.toggle('hidden', isAdmin());
   if (isAdmin()){
     const cur = selected || $('#fWorker').value;
-    $('#fWorker').innerHTML = '<option value="">Elegir…</option>' + state.workers.map(w => `<option value="${w.id}" ${cur===w.id?'selected':''}>${esc(w.name)}</option>`).join('');
-  } else $('#fWorkerFixed').textContent = workerById(session.workerId)?.name || '';
+    $('#fWorker').innerHTML = '<option value="">Elegir…</option>' + activeWorkers().map(w => `<option value="${w.id}" ${cur===w.id?'selected':''}>${esc(w.name)}</option>`).join('');
+  } else $('#fWorkerFixed').textContent = session.profile.name;
 }
 function renderPay(){
   $('#payChips').innerHTML = PAY_METHODS.map(m => `<button type="button" data-method="${m}" aria-pressed="${form.method===m}" class="chip py-3 rounded-lg border border-base-500 bg-base-900 hover:border-accent text-sm font-medium">${m}</button>`).join('');
@@ -725,7 +793,7 @@ $('#btnCancelEdit').onclick = resetForm;
 $('#msTrigger').addEventListener('click', () => $('#savedBar').classList.add('hidden'));
 
 // Guardar
-$('#jobForm').addEventListener('submit', e=>{
+$('#jobForm').addEventListener('submit', async e=>{
   e.preventDefault();
   const workerId = isAdmin() ? $('#fWorker').value : session.workerId;
   const date = $('#fDate').value;
@@ -736,23 +804,23 @@ $('#jobForm').addEventListener('submit', e=>{
 
   const t = calcTotals();
   const data = {
-    date, workerId, workerName: workerById(workerId).name,
+    date, workerId, workerName: isAdmin() ? workerById(workerId).name : session.profile.name,
     items: form.items.map(i => ({ ...i })),
     subtotal: t.subtotal, discountType: form.dtype, discountValue: t.dval, discountAmount: t.discount, total: t.total,
     method: form.method, client: $('#fClient').value.trim(), phone: $('#fPhone').value.trim(), notes: $('#fNotes').value.trim()
   };
-  let job;
-  if (editingId){
-    job = state.jobs.find(j => j.id === editingId); Object.assign(job, data, { editedAt: new Date().toISOString() });
-    toast('Trabajo actualizado');
-  } else {
-    job = { id: uid(), num: state.nextNum++, createdAt: new Date().toISOString(), createdBy: isAdmin() ? 'admin' : session.workerId, ...data };
-    state.jobs.push(job);
-  }
-  saveState();
+  const row = jobToRow(data), wasEditing = editingId;
+  const btn = $('#jobForm button[type=submit]'); btn.disabled = true;
+  const saved = await run(() => wasEditing
+    ? q(db.from('jobs').update(row).eq('id', wasEditing).select().single(), 'No se pudo guardar el cambio')
+    : q(db.from('jobs').insert(row).select().single(), 'No se pudo guardar el trabajo'));
+  btn.disabled = false;
+  if (saved === FAIL) return;            // queda todo cargado en el formulario para reintentar
+  const job = rowToJob(saved); jobCache.set(job.id, job);
+  if (wasEditing) toast('Trabajo actualizado');
   const keepWorker = isAdmin() ? workerId : null;
   resetForm(); if (keepWorker) renderWorkerField(keepWorker);
-  renderSide();
+  if (await run(loadToday) !== FAIL) renderSide();
   // No se abre el ticket: queda el aviso con el botón para generarlo si el cliente lo pide
   lastSavedId = job.id;
   $('#savedText').innerHTML = `<b>${ticketNum(job.num)}</b> guardado · <span class="font-mono">${money(job.total)}</span>${job.client?' · '+esc(job.client):''}`;
@@ -762,7 +830,7 @@ let lastSavedId = null;
 $('#btnSavedTicket').onclick = () => lastSavedId && openTicket(lastSavedId);
 
 function startEdit(id){
-  const j = state.jobs.find(x => x.id === id); if (!j || !canModify(j)) return;
+  const j = findJob(id); if (!j || !canModify(j)) return;
   editingId = id;
   form = { items: j.items.map(i => ({ ...i })), method: j.method, dtype: j.discountType || 'amount' };
   $('#fDate').value = j.date; renderWorkerField(j.workerId);
@@ -778,7 +846,7 @@ function canModify(j){ return isAdmin() || (j.workerId === session.workerId && j
 
 // ---------- 7. LISTADOS ----------
 function visibleJobs(){
-  // El cerrajero SOLO ve los trabajos que él cargó / hizo
+  // La base ya devuelve solo lo permitido; igual se filtra acá por las dudas
   return isAdmin() ? state.jobs : state.jobs.filter(j => j.workerId === session.workerId);
 }
 function periodBounds(){
@@ -787,8 +855,8 @@ function periodBounds(){
     case 'today': return [t, t];
     case 'week':  return [weekStartStr(), t];
     case 'month': return [monthStartStr(), t];
-    case 'custom':return [filters.from || '0000-01-01', filters.to || '9999-12-31'];
-    default:      return ['0000-01-01', '9999-12-31'];
+    case 'custom':return [filters.from || '2000-01-01', filters.to || '2999-12-31'];
+    default:      return ['2000-01-01', '2999-12-31'];
   }
 }
 function filteredJobs(){
@@ -850,7 +918,7 @@ function jobsHtml(list, compact=false){
 /** Lista al costado del formulario (PC). */
 function renderSide(){
   const t = todayStr();
-  const list = visibleJobs().filter(j => j.date === t).sort((a,b) => b.num - a.num).slice(0, 15);
+  const list = state.today.filter(j => j.date === t && (isAdmin() || j.workerId === session.workerId)).sort((a,b) => b.num - a.num).slice(0, 15);
   $('#sec-side').innerHTML = `<div class="card">
     <div class="px-5 py-4 border-b border-base-600 flex items-center">
       <h2 class="font-bold flex-1">${isAdmin()?'Cargados hoy (todo el equipo)':'Mis trabajos de hoy'}</h2>
@@ -864,7 +932,7 @@ function renderTrabajos(){
   $('#periodChips').innerHTML = periods.map(([id,l]) => `<button data-period="${id}" class="px-5 py-2 text-sm rounded-full ${filters.period===id?'bg-neon text-black font-semibold':'bg-base-700 text-slate-300 hover:bg-base-600'}">${l}</button>`).join('');
   $('#customRange').classList.toggle('hidden', filters.period !== 'custom'); $('#customRange').classList.toggle('flex', filters.period === 'custom');
   $('#fFrom').value = filters.from; $('#fTo').value = filters.to;
-  $('#filterWorker').innerHTML = '<option value="">Todos los cerrajeros</option>' + state.workers.map(w => `<option value="${w.id}" ${filters.worker===w.id?'selected':''}>${esc(w.name)}</option>`).join('');
+  $('#filterWorker').innerHTML = '<option value="">Todos los cerrajeros</option>' + activeWorkers().map(w => `<option value="${w.id}" ${filters.worker===w.id?'selected':''}>${esc(w.name)}</option>`).join('');
 
   const list = filteredJobs();
   if (isAdmin()){
@@ -880,7 +948,7 @@ function renderTrabajos(){
       kpi('Ticket promedio', money(list.length ? total/list.length : 0), `${sum(list, j=>sum(j.items,i=>i.qty))} servicios realizados`) +
       kpi('Descuentos otorgados', money(disc), `${list.filter(j=>j.discountAmount).length} trabajos con descuento`) +
       kpi('Efectivo', byM('Efectivo'), `<span class="text-sky-700">Transf. ${byM('Transferencia')}</span> · <span class="text-violet-600">Tarj. ${byM('Tarjeta')}</span>`);
-    $('#workerCards').innerHTML = state.workers.map(w => {
+    $('#workerCards').innerHTML = activeWorkers().map(w => {
       const wl = list.filter(j => j.workerId === w.id), on = filters.worker === w.id;
       return `<button data-fw="${w.id}" class="card p-4 text-left border-2 hover:border-accent ${on?'!border-accent':''}">
         <div class="flex items-center gap-3"><span class="w-10 h-10 rounded-full bg-accent text-white grid place-items-center font-bold">${esc(w.name[0])}</span>
@@ -895,9 +963,11 @@ function renderTrabajos(){
   }
   $('#jobsContainer').innerHTML = jobsHtml(list);
 }
-$('#periodChips').addEventListener('click', e=>{ const b = e.target.closest('[data-period]'); if (b){ filters.period = b.dataset.period; if (b.dataset.period==='custom' && !filters.from){ filters.from = monthStartStr(); filters.to = todayStr(); } renderTrabajos(); } });
-$('#fFrom').onchange = e => { filters.from = e.target.value; renderTrabajos(); };
-$('#fTo').onchange   = e => { filters.to = e.target.value; renderTrabajos(); };
+// Cambiar el período vuelve a pedir los trabajos a la base; cerrajero y búsqueda filtran lo ya traído
+async function reloadPeriod(){ renderTrabajos(); if (await run(loadJobs) !== FAIL) renderTrabajos(); }
+$('#periodChips').addEventListener('click', e=>{ const b = e.target.closest('[data-period]'); if (b){ filters.period = b.dataset.period; if (b.dataset.period==='custom' && !filters.from){ filters.from = monthStartStr(); filters.to = todayStr(); } reloadPeriod(); } });
+$('#fFrom').onchange = e => { filters.from = e.target.value; reloadPeriod(); };
+$('#fTo').onchange   = e => { filters.to = e.target.value; reloadPeriod(); };
 $('#filterWorker').onchange = e => { filters.worker = e.target.value; renderTrabajos(); };
 $('#filterSearch').oninput  = e => { filters.q = e.target.value; renderTrabajos(); };
 
@@ -907,10 +977,14 @@ document.addEventListener('click', async e=>{
   const fw = e.target.closest('[data-fw]'); if (fw){ filters.worker = filters.worker===fw.dataset.fw ? '' : fw.dataset.fw; return renderTrabajos(); }
   const del = e.target.closest('[data-del]');
   if (del){
-    const j = state.jobs.find(x => x.id === del.dataset.del); if (!canModify(j)) return;
+    const j = findJob(del.dataset.del); if (!j || !canModify(j)) return;
     if (await confirmDialog(`¿Eliminar ${ticketNum(j.num)}?`, `${svcSummary(j)} · ${money(j.total)}. No se puede deshacer.`)){
-      state.jobs = state.jobs.filter(x => x.id !== j.id); if (editingId === j.id) resetForm();
-      saveState(); renderSide(); if (view==='trabajos') renderTrabajos(); toast('Trabajo eliminado');
+      const r = await run(() => q(db.from('jobs').delete().eq('id', j.id).select('id'), 'No se pudo eliminar'));
+      if (r === FAIL) return;
+      if (!r.length) return toast('No tenés permiso para borrar ese trabajo', 'error');
+      jobCache.delete(j.id); state.jobs = state.jobs.filter(x => x.id !== j.id); state.today = state.today.filter(x => x.id !== j.id);
+      if (editingId === j.id) resetForm();
+      renderSide(); if (view==='trabajos') renderTrabajos(); toast('Trabajo eliminado');
     }
   }
 });
@@ -972,7 +1046,7 @@ function ticketHtml(j){
     ${s.ticketFooter ? `<div class="sep"></div><div style="text-align:center">${esc(s.ticketFooter)}</div>` : ''}`;
 }
 function openTicket(id){
-  const j = state.jobs.find(x => x.id === id); if (!j) return;
+  const j = findJob(id); if (!j) return;
   if (!isAdmin() && j.workerId !== session.workerId) return;   // un cerrajero no ve tickets de otros
   currentTicket = j;
   $('#ticketTitle').textContent = 'Ticket ' + ticketNum(j.num);
@@ -1040,8 +1114,12 @@ function updatePhoneHint(){
 $('#tkPhone').addEventListener('input', updatePhoneHint);
 /** Guarda el número si se cargó o corrigió en el ticket. */
 function savePhone(){
-  const v = $('#tkPhone').value.trim(), j = state.jobs.find(x => x.id === currentTicket.id);
-  if (j && v !== (j.phone || '')){ j.phone = v; currentTicket = j; saveState(); }
+  // Se guarda en segundo plano (sin esperar) para no demorar la apertura de WhatsApp
+  const v = $('#tkPhone').value.trim(), j = currentTicket;
+  if (j && v !== (j.phone || '')){
+    j.phone = v;
+    db.from('jobs').update({ phone:v }).eq('id', j.id).then(({ error }) => { if (error) console.warn('No se guardó el teléfono', error); });
+  }
 }
 $('#tkWa').onclick = async () => {
   savePhone();
@@ -1122,10 +1200,13 @@ function ticketCanvas(j){
 function renderAjustes(){
   $$('[data-set]').forEach(i => i.value = state.settings[i.dataset.set] || '');
   $('#teamList').innerHTML = state.workers.map(w => `
-    <div class="flex items-center gap-2 p-1.5 pl-2 rounded-full bg-base-900">
+    <div class="flex items-center gap-2 p-1.5 pl-2 rounded-full bg-base-900 ${w.active?'':'opacity-60'}">
       <input data-w-name="${w.id}" value="${esc(w.name)}" class="field flex-1 min-w-0 text-sm !py-1.5 !bg-white !rounded-full">
-      <button data-w-pin="${w.id}" class="px-3 py-1.5 rounded-full bg-base-700 hover:bg-base-600 text-xs font-semibold whitespace-nowrap">${w.pin?'🔒 Cambiar PIN':'Poner PIN'}</button>
-      <button data-w-del="${w.id}" title="Quitar" class="w-8 h-8 rounded hover:bg-red-50 hover:text-red-600 text-base-400">&times;</button>
+      <span class="text-xs font-semibold px-2 ${w.role==='admin'?'text-accent':'text-base-400'}">${w.role==='admin'?'Admin':'Cerrajero'}</span>
+      ${w.id === session.workerId ? '<span class="text-xs text-base-400 pr-3">(vos)</span>' : `
+      <label class="flex items-center gap-1.5 pr-3 text-xs font-semibold cursor-pointer">
+        <input type="checkbox" data-w-active="${w.id}" ${w.active?'checked':''} class="w-4 h-4 accent-[#5b5bd6]"> Habilitado
+      </label>`}
     </div>`).join('');
   const cats = [...new Set(state.services.map(s => s.cat))];
   $('#svcManage').innerHTML = cats.map(c => `
@@ -1141,74 +1222,74 @@ function renderAjustes(){
     </div>`).join('');
   $('#catList').innerHTML = cats.map(c => `<option value="${esc(c)}">`).join('');
 }
-$('#view-ajustes').addEventListener('change', e=>{
-  const t = e.target, d = t.dataset;
-  if (d.set){ state.settings[d.set] = t.value.trim(); renderBiz(); }
-  else if (d.wName){ if (t.value.trim()) workerById(d.wName).name = t.value.trim(); }
-  else if (d.sName){ const s = state.services.find(x => x.id === d.sName); if (t.value.trim()) s.name = t.value.trim(); }
-  else if (d.sPrice){ state.services.find(x => x.id === d.sPrice).price = Math.max(0, +t.value || 0); }
-  else return;
-  saveState(); renderWorkerField(); toast('Guardado ✓');
+const BIZ_COLUMNS = { bizName:'name', bizSub:'subtitle', bizPhone:'phone', bizAddress:'address', ticketFooter:'ticket_footer' };
+$('#view-ajustes').addEventListener('change', async e=>{
+  const t = e.target, d = t.dataset, v = t.value.trim();
+  let r;
+  if (d.set){
+    r = await run(() => q(db.from('businesses').update({ [BIZ_COLUMNS[d.set]]: v }).eq('id', state.business.id), 'No se pudo guardar'));
+    if (r !== FAIL){ state.settings[d.set] = v; renderBiz(); }
+  } else if (d.wName){
+    if (!v) return renderAjustes();
+    r = await run(() => q(db.from('profiles').update({ name:v }).eq('id', d.wName), 'No se pudo guardar el nombre'));
+    if (r !== FAIL){ workerById(d.wName).name = v; if (d.wName === session.workerId) session.profile.name = v; }
+  } else if (d.wActive !== undefined){
+    r = await run(() => q(db.from('profiles').update({ active:t.checked }).eq('id', d.wActive), 'No se pudo cambiar el acceso'));
+    if (r !== FAIL) workerById(d.wActive).active = t.checked;
+    renderAjustes();
+  } else if (d.sName){
+    if (!v) return renderAjustes();
+    r = await run(() => q(db.from('services').update({ name:v }).eq('id', d.sName), 'No se pudo guardar el servicio'));
+    if (r !== FAIL) state.services.find(x => x.id === d.sName).name = v;
+  } else if (d.sPrice){
+    const price = Math.max(0, +t.value || 0);
+    r = await run(() => q(db.from('services').update({ price }).eq('id', d.sPrice), 'No se pudo guardar el precio'));
+    if (r !== FAIL) state.services.find(x => x.id === d.sPrice).price = price;
+  } else return;
+  if (r !== FAIL){ renderWorkerField(); toast('Guardado ✓'); }
 });
 $('#view-ajustes').addEventListener('click', async e=>{
-  const wp = e.target.closest('[data-w-pin]'); if (wp) return openPin('worker-set', { workerId: wp.dataset.wPin });
-  const wd = e.target.closest('[data-w-del]');
-  if (wd){
-    const w = workerById(wd.dataset.wDel);
-    if (!await confirmDialog(`¿Quitar a ${w.name}?`, 'Sus trabajos quedan guardados en el historial.', 'Quitar')) return;
-    state.workers = state.workers.filter(x => x.id !== w.id); saveState(); renderAjustes(); renderWorkerField(); return;
-  }
   const sd = e.target.closest('[data-s-del]');
-  if (sd){ state.services = state.services.filter(x => x.id !== sd.dataset.sDel); saveState(); renderAjustes(); }
+  if (sd){
+    const s = state.services.find(x => x.id === sd.dataset.sDel);
+    if (!await confirmDialog(`¿Quitar "${s.name}"?`, 'Deja de aparecer en la lista. Los trabajos ya cargados con este servicio no cambian.', 'Quitar')) return;
+    // Se desactiva en vez de borrarlo, así no se pierde nada del historial
+    const r = await run(() => q(db.from('services').update({ active:false }).eq('id', s.id), 'No se pudo quitar el servicio'));
+    if (r !== FAIL){ state.services = state.services.filter(x => x.id !== s.id); renderAjustes(); }
+  }
 });
-$('#addWorkerForm').onsubmit = e => { e.preventDefault(); state.workers.push({ id:uid(), name:$('#newWorker').value.trim(), pin:null }); saveState(); e.target.reset(); renderAjustes(); renderWorkerField(); toast('Cerrajero agregado'); };
-$('#addSvcForm').onsubmit = e => { e.preventDefault(); state.services.push({ id:uid(), cat:$('#newSvcCat').value.trim(), name:$('#newSvcName').value.trim(), price:+$('#newSvcPrice').value || 0 }); saveState(); $('#newSvcName').value=''; $('#newSvcPrice').value=''; renderAjustes(); toast('Servicio agregado'); };
-$('#btnResetServices').onclick = async () => { if (await confirmDialog('¿Restaurar lista original?', 'Vuelve a los servicios y precios iniciales. Los trabajos cargados no cambian.', 'Restaurar', false)){ state.services = structuredClone(DEFAULT_SERVICES); saveState(); renderAjustes(); } };
-$('#btnChangeAdminPin').onclick = () => openPin('admin-change');
+$('#addSvcForm').onsubmit = async e => {
+  e.preventDefault();
+  const row = { business_id:state.business.id, category:$('#newSvcCat').value.trim(), name:$('#newSvcName').value.trim(),
+                price:+$('#newSvcPrice').value || 0, sort:Math.max(0, ...state.services.map(s => s.sort || 0)) + 1 };
+  const r = await run(() => q(db.from('services').insert(row).select().single(), 'No se pudo agregar el servicio'));
+  if (r === FAIL) return;
+  state.services.push({ id:r.id, cat:r.category, name:r.name, price:Number(r.price), sort:r.sort });
+  $('#newSvcName').value = ''; $('#newSvcPrice').value = ''; renderAjustes(); toast('Servicio agregado');
+};
+$('#btnChangePass').onclick = openPw;
 
 function download(content, name, type){ const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([content], { type })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 500); }
-$('#btnBackup').onclick = () => download(JSON.stringify(state, null, 2), `respaldo_cerrajeria_${todayStr()}.json`, 'application/json');
-$('#fileRestore').onchange = e => {
-  const f = e.target.files[0]; if (!f) return; const r = new FileReader();
-  r.onload = async () => {
-    try { const d = JSON.parse(r.result); if (!Array.isArray(d.jobs)) throw 0;
-      if (!await confirmDialog('¿Restaurar respaldo?', `Se reemplazan los datos actuales por ${d.jobs.length} trabajos del archivo.`, 'Restaurar', false)) return;
-      const pin = state.settings.adminPin; const b = freshState();
-      state = { ...b, ...d, settings:{ ...b.settings, ...d.settings } }; if (!state.settings.adminPin) state.settings.adminPin = pin;
-      saveState(); renderBiz(); resetForm(); renderAjustes(); toast('Respaldo restaurado');
-    } catch { toast('Archivo inválido', 'error'); } e.target.value = '';
-  }; r.readAsText(f);
+function jobsCsv(list){
+  const q = v => `"${String(v ?? '').replace(/"/g,'""')}"`;
+  const head = ['N°','Fecha','Cerrajero','Servicios','Subtotal','Descuento','Total','Método de pago','Cliente','Teléfono','Notas'];
+  const rows = list.map(j => [j.num, fmtDate(j.date), j.workerName, svcSummary(j), j.subtotal, j.discountAmount, j.total, j.method, j.client, j.phone, j.notes].map(q).join(';'));
+  return '﻿' + head.map(q).join(';') + '\n' + rows.join('\n');
+}
+$('#btnExportAll').onclick = async () => {
+  const all = await run(() => fetchJobs('2000-01-01', '2999-12-31'));
+  if (all === FAIL) return;
+  if (!all.length) return toast('Todavía no hay trabajos cargados', 'error');
+  download(jobsCsv(all), `historial_completo_${todayStr()}.csv`, 'text/csv;charset=utf-8');
 };
-$('#btnDemo').onclick = async () => {
-  if (!await confirmDialog('¿Cargar datos de ejemplo?', 'Agrega trabajos ficticios del último mes para probar.', 'Cargar', false)) return;
-  const clients = ['', 'Juan Pérez', '', 'Laura Gómez', 'Taller El Rayo', ''], notes = ['Fiat Cronos', 'Gol Trend', '', 'Peugeot 208', 'Toyota Hilux'];
-  for (let d = 30; d >= 0; d--){
-    const n = 1 + Math.floor(Math.random()*4);
-    for (let k = 0; k < n; k++){
-      const dt = new Date(); dt.setDate(dt.getDate() - d);
-      const pick = [...state.services].sort(()=>Math.random()-.5).slice(0, Math.random()<.7?1:2).map(s => ({ serviceId:s.id, cat:s.cat, name:s.name, price:s.price, qty:1 }));
-      const dtype = Math.random()<.5 ? 'percent' : 'amount', dval = Math.random()<.25 ? (dtype==='percent'?10:5000) : 0;
-      const t = computeTotals(pick, dtype, dval), w = state.workers[Math.floor(Math.random()*state.workers.length)];
-      state.jobs.push({ id:uid(), num:state.nextNum++, createdAt:new Date().toISOString(), createdBy:'admin', date:dateStr(dt), workerId:w.id, workerName:w.name, items:pick,
-        subtotal:t.subtotal, discountType:dtype, discountValue:dval, discountAmount:t.discount, total:t.total,
-        method:['Efectivo','Efectivo','Transferencia','Tarjeta'][Math.floor(Math.random()*4)], client:clients[Math.floor(Math.random()*clients.length)], phone:'', notes:notes[Math.floor(Math.random()*notes.length)] });
-    }
-  }
-  saveState(); toast('Datos de ejemplo cargados');
-};
-$('#btnWipe').onclick = async () => { if (await confirmDialog('¿Borrar todos los trabajos?', 'Se elimina el historial de este dispositivo. Descargá un respaldo antes.', 'Borrar todo')){ state.jobs = []; state.nextNum = 1; saveState(); resetForm(); toast('Trabajos borrados'); } };
 
 // ---------- 10. GENERALES ----------
-window.addEventListener('storage', e=>{
-  if (e.key !== STORAGE_KEY || !session) return;
-  reloadState(); renderSide(); if (view === 'trabajos') renderTrabajos();
-});
-document.addEventListener('visibilitychange', ()=>{
-  if (document.visibilityState === 'visible' && session){ reloadState(); renderSide(); if (view === 'trabajos') renderTrabajos(); }
-});
+// Al volver a la app (o cada minuto) se actualiza con lo que cargaron otros
+document.addEventListener('visibilitychange', refreshView);
+setInterval(refreshView, 60000);
 $$('[data-close]').forEach(b => b.onclick = () => $('#' + b.dataset.close).classList.add('hidden'));
-['pinModal','ticketModal'].forEach(id => $('#'+id).addEventListener('click', e => { if (e.target.id === id) e.currentTarget.classList.add('hidden'); }));
-document.addEventListener('keydown', e => { if (e.key === 'Escape') ['pinModal','ticketModal'].forEach(id => $('#'+id).classList.add('hidden')); });
+['pwModal','ticketModal'].forEach(id => $('#'+id).addEventListener('click', e => { if (e.target.id === id) e.currentTarget.classList.add('hidden'); }));
+document.addEventListener('keydown', e => { if (e.key === 'Escape') ['pwModal','ticketModal'].forEach(id => $('#'+id).classList.add('hidden')); });
 window.addEventListener('resize', () => { if (session && view === 'cargar') renderSide(); });
 
 (function(){ // ícono
@@ -1217,11 +1298,12 @@ window.addEventListener('resize', () => { if (session && view === 'cargar') rend
 })();
 
 // ---------- 11. INICIO ----------
-renderBiz();
-try {
-  const s = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
-  if (s && s.role === 'worker' && workerById(s.workerId)) startSession(s); else renderLogin();
-} catch { renderLogin(); }
+// Si el dispositivo ya tenía la sesión abierta, entra directo a su panel
+(async () => {
+  renderBiz();
+  const { data } = await db.auth.getSession();
+  if (data?.session?.user) await enter(data.session.user); else showLogin();
+})();
 </script>
 </body>
 </html>
