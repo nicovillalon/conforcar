@@ -355,8 +355,17 @@
           <span>Nuevo cerrajero</span>
           <span class="w-9 h-9 rounded-full bg-neon text-black grid place-items-center text-xl leading-none">+</span>
         </button>
-        <div class="border-t border-base-600 mt-5 pt-4">
-          <button id="btnChangePass" class="w-full py-2.5 rounded-full bg-base-700 hover:bg-base-600 text-sm font-semibold">Cambiar mi contraseña</button>
+        <!-- Mi cuenta (administrador): mail de ingreso y contraseña -->
+        <div class="border-t border-base-600 mt-5 pt-4 space-y-3">
+          <div class="rounded-2xl bg-base-900 px-4 py-3 text-sm">
+            <p class="text-xs text-base-400">Entrás con el mail</p>
+            <p id="myEmail" class="font-semibold break-all"></p>
+            <p id="myEmailPending" class="hidden text-xs text-amber-600 mt-1"></p>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button id="btnChangeEmail" class="py-2.5 rounded-full bg-base-700 hover:bg-base-600 text-sm font-semibold">Cambiar mi mail</button>
+            <button id="btnChangePass" class="py-2.5 rounded-full bg-base-700 hover:bg-base-600 text-sm font-semibold">Cambiar mi contraseña</button>
+          </div>
         </div>
       </div>
 
@@ -385,6 +394,21 @@
   <footer class="max-w-7xl mx-auto px-4 pb-28 lg:pb-8 text-center text-xs text-base-400">Software de gestión provisto por <b class="text-slate-300">Zippy</b></footer>
   <nav id="mobileNav" class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-base-600 safe-bottom"></nav>
 </section>
+
+<!-- ===================== MODAL: CAMBIAR MAIL (administrador) ===================== -->
+<div id="emailModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+  <form id="emailForm" class="fade-in w-full max-w-sm card p-6 space-y-3" autocomplete="off">
+    <h3 class="font-bold text-lg">Cambiar mi mail</h3>
+    <p class="text-sm text-base-400">Te vamos a mandar un mail para confirmar. El cambio se aplica recién cuando tocás el link. Hasta entonces seguís entrando con el mail actual.</p>
+    <input id="newEmail1" type="email" placeholder="Mail nuevo" class="field w-full" autocapitalize="none">
+    <input id="newEmail2" type="email" placeholder="Repetir mail nuevo" class="field w-full" autocapitalize="none">
+    <p id="emailError" class="text-xs text-red-600 min-h-[1rem]"></p>
+    <div class="flex gap-2">
+      <button type="button" data-close="emailModal" class="flex-1 py-2.5 rounded-full bg-base-700 font-semibold">Cancelar</button>
+      <button id="emailSubmit" class="flex-1 py-2.5 rounded-full bg-black hover:bg-neutral-800 text-white font-bold disabled:opacity-60">Enviar confirmación</button>
+    </div>
+  </form>
+</div>
 
 <!-- ===================== MODAL: NUEVA CONTRASEÑA ===================== -->
 <div id="pwModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
@@ -745,7 +769,8 @@ async function enter(user){
       showLogin(prof ? 'Tu usuario fue dado de baja. Hablá con el administrador.' : 'Tu usuario no está habilitado. Pedile al administrador que te dé acceso.');
       return false;
     }
-    session = { role: prof.role === 'admin' ? 'admin' : 'worker', workerId: prof.id, profile: prof };
+    session = { role: prof.role === 'admin' ? 'admin' : 'worker', workerId: prof.id, profile: prof,
+                email: user.email || '', newEmail: user.new_email || '' };
     await loadBase();
     return true;
   });
@@ -774,8 +799,15 @@ $('#pwForm').addEventListener('submit', async e=>{
   const r = await run(() => q(db.auth.updateUser({ password:a }), 'No se pudo cambiar la contraseña'));
   if (r !== FAIL){ $('#pwModal').classList.add('hidden'); toast('Contraseña actualizada'); }
 });
-db.auth.onAuthStateChange((event) => {
+db.auth.onAuthStateChange((event, sess) => {
   if (event === 'PASSWORD_RECOVERY') openPw();
+  // Al volver del link de confirmación del mail nuevo
+  if (event === 'USER_UPDATED' && session && sess?.user){
+    const changed = sess.user.email && sess.user.email !== session.email;
+    session.email = sess.user.email || session.email; session.newEmail = sess.user.new_email || '';
+    renderMyAccount();
+    if (changed) toast('Listo: ahora entrás con ' + session.email);
+  }
   if (event === 'SIGNED_OUT' && session) showLogin('Tu sesión se cerró. Volvé a ingresar.');
 });
 
@@ -1535,6 +1567,7 @@ $('#btnLiqPrint').onclick = () => {
 // ---------- 9. AJUSTES (admin) ----------
 function renderAjustes(){
   $$('[data-set]').forEach(i => i.value = state.settings[i.dataset.set] || '');
+  renderMyAccount();
   // Activos primero; los dados de baja al final, en gris
   const team = [...state.workers].sort((a,b) => (b.active - a.active) || (a.role === 'admin' ? -1 : 1) || a.name.localeCompare(b.name));
   $('#teamList').innerHTML = team.map(w => {
@@ -1713,6 +1746,38 @@ $('#addSvcForm').onsubmit = async e => {
 };
 $('#btnChangePass').onclick = openPw;
 
+/* ----- Mi cuenta: cambio de mail del administrador ----- */
+function renderMyAccount(){
+  $('#myEmail').textContent = session?.email || '';
+  const p = $('#myEmailPending');
+  p.classList.toggle('hidden', !session?.newEmail);
+  p.textContent = session?.newEmail ? `Pendiente de confirmar: ${session.newEmail}. Revisá esa casilla (y la actual) y tocá el link.` : '';
+}
+$('#btnChangeEmail').onclick = () => {
+  $('#newEmail1').value = $('#newEmail2').value = ''; $('#emailError').textContent = '';
+  $('#emailModal').classList.remove('hidden'); setTimeout(() => $('#newEmail1').focus(), 50);
+};
+$('#emailForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const a = $('#newEmail1').value.trim().toLowerCase(), b = $('#newEmail2').value.trim().toLowerCase(), err = m => $('#emailError').textContent = m;
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(a)) return err('Escribí un mail válido.');
+  if (a !== b) return err('Los mails no coinciden.');
+  if (a === session.email) return err('Ese ya es tu mail actual.');
+  $('#emailSubmit').disabled = true;
+  const { data, error } = await db.auth.updateUser({ email:a }, { emailRedirectTo: location.origin + location.pathname });
+  $('#emailSubmit').disabled = false;
+  if (error){
+    const m = String(error.message || '').toLowerCase();
+    return err(m.includes('already') || m.includes('registered') ? 'Ese mail ya está usado por otra cuenta.'
+      : m.includes('rate') || m.includes('seconds') ? 'Se mandaron muchos mails seguidos. Esperá unos minutos y probá de nuevo.'
+      : m.includes('invalid') ? 'Supabase no acepta ese mail. Revisalo.'
+      : errorText(error, 'No se pudo pedir el cambio: ' + error.message));
+  }
+  session.newEmail = data?.user?.new_email || a;
+  $('#emailModal').classList.add('hidden'); renderMyAccount();
+  toast('Te mandamos un mail para confirmar el cambio');
+});
+
 function download(content, name, type){ const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([content], { type })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 500); }
 function jobsCsv(list){
   const q = v => `"${String(v ?? '').replace(/"/g,'""')}"`;
@@ -1732,8 +1797,8 @@ $('#btnExportAll').onclick = async () => {
 document.addEventListener('visibilitychange', refreshView);
 setInterval(refreshView, 60000);
 $$('[data-close]').forEach(b => b.onclick = () => $('#' + b.dataset.close).classList.add('hidden'));
-['pwModal','ticketModal','userModal','credsModal'].forEach(id => $('#'+id).addEventListener('click', e => { if (e.target.id === id) e.currentTarget.classList.add('hidden'); }));
-document.addEventListener('keydown', e => { if (e.key === 'Escape') ['pwModal','ticketModal','userModal','credsModal'].forEach(id => $('#'+id).classList.add('hidden')); });
+['pwModal','ticketModal','userModal','credsModal','emailModal'].forEach(id => $('#'+id).addEventListener('click', e => { if (e.target.id === id) e.currentTarget.classList.add('hidden'); }));
+document.addEventListener('keydown', e => { if (e.key === 'Escape') ['pwModal','ticketModal','userModal','credsModal','emailModal'].forEach(id => $('#'+id).classList.add('hidden')); });
 window.addEventListener('resize', () => { if (session && view === 'cargar') renderSide(); });
 
 (function(){ // ícono
