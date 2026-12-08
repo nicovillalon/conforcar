@@ -1,0 +1,1227 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cerrajería · Trabajos y Cobros</title>
+<meta name="theme-color" content="#f6f6f9">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link id="favicon" rel="icon">
+
+<!-- Tailwind CSS vía CDN -->
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = { theme: { extend: {
+    /* Estética clara: fondo blanco/gris, violeta como color principal, verde lima de acento, negro para acciones */
+    colors: {
+      base:   { 900:'#f2f2f7', 800:'#ffffff', 700:'#ececf3', 600:'#e8e8f0', 500:'#d5d5e2', 400:'#7d7d8c' },
+      accent: { DEFAULT:'#5b5bd6', light:'#6c6ce4', dark:'#4545c0' },
+      neon:   '#d4f34a',
+      soft:   '#e6e6fb',
+      slate:  { 200:'#15151a', 300:'#2b2b33' }
+    },
+    /* Tipografía estilo grotesca geométrica: Satoshi (texto) + Clash Grotesk (títulos y números) */
+    fontFamily: {
+      sans:    ['Satoshi','system-ui','-apple-system','Segoe UI','Roboto','sans-serif'],
+      display: ['"Clash Grotesk"','Satoshi','system-ui','sans-serif'],
+      mono:    ['Satoshi','system-ui','sans-serif']   // montos: misma familia con números tabulares
+    }
+  }}}
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<!-- Fuentes de la interfaz (Fontshare, gratuitas para uso comercial) -->
+<link rel="preconnect" href="https://api.fontshare.com">
+<link href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700,900&f[]=clash-grotesk@500,600,700&display=swap" rel="stylesheet">
+<!-- Fuente monoespaciada solo para el ticket tipo comprobante -->
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+
+<style>
+  body{ background-color:#f6f6f9; color:#15151a; -webkit-tap-highlight-color:transparent; }
+  .card{ background-color:#fff; border:1px solid #ececf3; border-radius:1.6rem; }
+  .card-soft{ background-color:#e6e6fb; border:0; border-radius:1.6rem; }
+  .field{ background:#f2f2f7; border:1.5px solid transparent; border-radius:1rem; padding:.65rem .9rem; outline:none; color:#15151a; transition:all .15s; }
+  .field:focus{ border-color:#5b5bd6; background:#fff; }
+  .field::placeholder{ color:#9a9aab; }
+  .lbl{ display:block; font-size:.82rem; font-weight:600; color:#3a3a45; margin-bottom:.45rem; }
+  .chip{ transition:all .15s ease; border-radius:9999px !important; }
+  .chip[aria-pressed="true"]{ background:#d4f34a; color:#111; border-color:#d4f34a; font-weight:700; }
+  input[type=number]::-webkit-inner-spin-button{ -webkit-appearance:none; }
+  .scroll-thin::-webkit-scrollbar{ width:6px; height:6px; } .scroll-thin::-webkit-scrollbar-thumb{ background:#363c48; border-radius:9px; }
+  .fade-in{ animation:fade .2s ease; } @keyframes fade{ from{opacity:0; transform:translateY(6px);} to{opacity:1; transform:none;} }
+  .safe-bottom{ padding-bottom:env(safe-area-inset-bottom); }
+  [type=date]{ color-scheme:light; }
+  /* Tarjeta violeta con brillos suaves (como "Number of Tasks Performed") */
+  .glow{ position:relative; overflow:hidden; background:linear-gradient(140deg,#6262dc 0%,#5050cf 100%); color:#fff; border:0; }
+  .glow::before, .glow::after{ content:''; position:absolute; border-radius:50%; pointer-events:none; }
+  .glow::before{ width:240px; height:240px; right:-70px; top:-60px; background:radial-gradient(circle at 35% 35%, rgba(255,255,255,.55), rgba(255,255,255,.08) 45%, transparent 65%); filter:blur(2px); }
+  .glow::after{ width:170px; height:170px; right:-10px; bottom:-90px; background:radial-gradient(circle at 40% 30%, rgba(255,255,255,.4), transparent 62%); }
+  .glow > *{ position:relative; z-index:1; }
+  /* Tarjeta lavanda con curva clara (como "Clear Task") */
+  .bubble{ position:relative; overflow:hidden; }
+  .bubble::before{ content:''; position:absolute; left:-20%; right:-20%; top:45%; height:140%; border-radius:50%; background:linear-gradient(180deg,rgba(255,255,255,.75),rgba(255,255,255,.15)); pointer-events:none; }
+  .bubble > *{ position:relative; z-index:1; }
+
+  /* Ticket (vista previa e impresión) */
+  .ticket{ background:#fff; color:#111; font-family:'JetBrains Mono',ui-monospace,monospace; font-size:13px; line-height:1.45; }
+  .ticket .sep{ border-top:1px dashed #999; margin:8px 0; }
+  #printArea{ display:none; }
+  @media print{
+    body{ background:#fff !important; }
+    body > *:not(#printArea){ display:none !important; }
+    #printArea{ display:block !important; }
+    #printArea .ticket{ width:72mm; margin:0 auto; padding:0; font-size:11px; }
+    @page{ margin:5mm; }
+  }
+</style>
+</head>
+<body class="text-slate-200 font-sans min-h-screen antialiased">
+
+<!-- =====================================================================
+     PANTALLA 1: SELECCIÓN DE ROL
+===================================================================== -->
+<section id="screen-login" class="min-h-screen flex flex-col">
+  <div class="flex-1 flex items-center justify-center p-5">
+    <div class="w-full max-w-3xl">
+      <div class="text-center mb-8">
+        <div class="w-16 h-16 rounded-full bg-black grid place-items-center mx-auto mb-4">
+          <svg viewBox="0 0 24 24" class="w-9 h-9 text-neon" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3 20 3"/><path d="m17 6 3 3"/><path d="m14.5 8.5 2 2"/></svg>
+        </div>
+        <h1 class="text-4xl font-semibold tracking-tight" data-biz-name></h1>
+        <p class="text-sm text-base-400 mt-1" data-biz-sub></p>
+        <p class="text-base-400 mt-6">¿Cómo querés ingresar?</p>
+      </div>
+
+      <div class="grid sm:grid-cols-2 gap-4">
+        <!-- Cerrajero -->
+        <div class="card p-6">
+          <div class="flex items-center gap-3 mb-4">
+            <div class="w-11 h-11 rounded-full bg-soft text-accent grid place-items-center">
+              <svg viewBox="0 0 24 24" class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+            </div>
+            <div><h2 class="font-bold text-lg">Cerrajero</h2><p class="text-xs text-base-400">Cargar trabajos y ver los míos</p></div>
+          </div>
+          <div id="loginWorkers" class="grid gap-2"></div>
+        </div>
+        <!-- Administrador -->
+        <div class="card p-6 flex flex-col">
+          <div class="flex items-center gap-3 mb-4">
+            <div class="w-11 h-11 rounded-full bg-neon text-black grid place-items-center">
+              <svg viewBox="0 0 24 24" class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+            </div>
+            <div><h2 class="font-bold text-lg">Administrador</h2><p class="text-xs text-base-400">Historial general, recaudación y ajustes</p></div>
+          </div>
+          <p class="text-sm text-base-400 flex-1 mb-4">Acceso protegido con PIN. La primera vez vas a crear el tuyo.</p>
+          <button id="btnLoginAdmin" class="w-full rounded-full bg-black hover:bg-neutral-800 text-white font-semibold py-2 pl-6 pr-2 flex items-center justify-between">
+            <span>Ingresar como Administrador</span>
+            <span class="w-10 h-10 rounded-full bg-neon text-black grid place-items-center"><svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg></span>
+          </button>
+        </div>
+      </div>
+      <p class="text-center text-xs text-base-400 mt-8">Software de gestión provisto por <b class="text-slate-300">Zippy</b></p>
+    </div>
+  </div>
+</section>
+
+<!-- =====================================================================
+     PANTALLA 2: APLICACIÓN (según rol)
+===================================================================== -->
+<section id="screen-app" class="hidden">
+  <header class="sticky top-0 z-30 bg-white/85 backdrop-blur border-b border-base-600">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex items-center gap-3">
+      <div class="w-10 h-10 rounded-full bg-black grid place-items-center shrink-0">
+        <svg viewBox="0 0 24 24" class="w-6 h-6 text-neon" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3 20 3"/><path d="m17 6 3 3"/><path d="m14.5 8.5 2 2"/></svg>
+      </div>
+      <div class="leading-tight min-w-0">
+        <p class="text-lg font-semibold tracking-tight truncate leading-none" data-biz-name></p>
+        <p id="roleLabel" class="text-xs text-base-400 truncate mt-0.5"></p>
+      </div>
+      <nav id="deskNav" class="hidden lg:flex ml-6 gap-1"></nav>
+      <button id="btnLogout" class="ml-auto h-10 px-4 rounded-full bg-base-700 hover:bg-red-50 hover:text-red-600 text-sm font-semibold flex items-center gap-2">
+        <svg viewBox="0 0 24 24" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>Salir
+      </button>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 pt-5 pb-28 lg:pb-10">
+
+    <!-- ===================== VISTA: CARGAR ===================== -->
+    <div id="view-cargar" class="grid grid-cols-1 lg:grid-cols-[460px_minmax(0,1fr)] gap-6">
+      <section class="min-w-0" id="sec-form">
+        <div class="card overflow-visible">
+          <div class="px-5 py-4 border-b border-base-600 flex items-center justify-between">
+            <h2 id="formTitle" class="font-bold flex items-center gap-2"></h2>
+            <button id="btnCancelEdit" class="hidden text-xs text-base-400 hover:text-black underline">Cancelar edición</button>
+          </div>
+
+          <form id="jobForm" class="p-5 space-y-5" autocomplete="off">
+            <!-- Fecha (solo día) + Cerrajero -->
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="lbl" for="fDate">Fecha</label>
+                <input id="fDate" type="date" required class="field w-full">
+              </div>
+              <div>
+                <label class="lbl" for="fWorker">Cerrajero</label>
+                <select id="fWorker" class="field w-full"></select>
+                <div id="fWorkerFixed" class="hidden field w-full font-semibold"></div>
+              </div>
+            </div>
+
+            <!-- Servicios: buscador + desplegable múltiple -->
+            <div>
+              <label class="lbl">Servicios realizados</label>
+              <div id="msWrap" class="relative">
+                <button type="button" id="msTrigger" class="field w-full text-left flex items-center gap-2 hover:border-accent">
+                  <svg viewBox="0 0 24 24" class="w-4 h-4 text-base-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+                  <span id="msTriggerText" class="flex-1 truncate text-base-400">Buscar y seleccionar servicios…</span>
+                  <svg viewBox="0 0 24 24" class="w-4 h-4 text-base-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+                <!-- Panel desplegable -->
+                <div id="msPanel" class="hidden absolute z-40 left-0 right-0 mt-2 bg-white border border-base-600 rounded-3xl shadow-2xl shadow-indigo-900/10 overflow-hidden fade-in">
+                  <div class="p-2 border-b border-base-600">
+                    <input id="msSearch" type="search" placeholder="Escribí para buscar (ej: yale, combinación, apertura)…" class="field w-full text-sm">
+                  </div>
+                  <div id="msList" class="max-h-72 overflow-y-auto scroll-thin"></div>
+                  <div class="p-2 border-t border-base-600 flex items-center gap-2">
+                    <span id="msCount" class="text-xs text-base-400 flex-1"></span>
+                    <button type="button" id="msDone" class="px-5 py-2 rounded-full bg-black text-white font-semibold text-sm">Listo</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Servicios elegidos -->
+              <ul id="selList" class="mt-3 space-y-2"></ul>
+            </div>
+
+            <!-- Descuento -->
+            <div>
+              <label class="lbl">Descuento <span class="normal-case font-normal">(opcional)</span></label>
+              <div class="flex gap-2">
+                <div class="flex bg-base-900 rounded-full p-1 shrink-0">
+                  <button type="button" data-dtype="amount"  class="dtype px-3 py-1.5 rounded-md text-sm font-bold">$</button>
+                  <button type="button" data-dtype="percent" class="dtype px-3 py-1.5 rounded-md text-sm font-bold">%</button>
+                </div>
+                <input id="fDiscount" type="number" min="0" step="any" inputmode="decimal" placeholder="0" class="field flex-1 font-mono">
+              </div>
+              <p id="discountErr" class="text-xs text-amber-600 mt-1 min-h-[1rem]"></p>
+            </div>
+
+            <!-- Totales en tiempo real -->
+            <div class="glow rounded-[1.6rem] p-5 space-y-1.5">
+              <div class="flex justify-between text-sm"><span class="text-white/75">Subtotal</span><span id="tSubtotal" class="font-mono">$0</span></div>
+              <div class="flex justify-between text-sm"><span id="tDiscLabel" class="text-white/75">Descuento</span><span id="tDiscount" class="font-mono text-neon">−$0</span></div>
+              <div class="pt-4">
+                <span id="tTotal" class="block font-semibold text-5xl tracking-tight">$0</span><span class="text-sm text-white/80">Total a cobrar</span>
+              </div>
+            </div>
+
+            <!-- Método de pago -->
+            <div>
+              <label class="lbl">Método de pago</label>
+              <div id="payChips" class="grid grid-cols-3 gap-2"></div>
+            </div>
+
+            <!-- Cliente -->
+            <div class="grid grid-cols-2 gap-3">
+              <div><label class="lbl" for="fClient">Cliente <span class="normal-case font-normal">(opc.)</span></label><input id="fClient" class="field w-full" placeholder="Nombre"></div>
+              <div><label class="lbl" for="fPhone">WhatsApp <span class="normal-case font-normal">(opc.)</span></label><input id="fPhone" type="tel" inputmode="tel" class="field w-full" placeholder="351 123 4567"></div>
+            </div>
+            <div><label class="lbl" for="fNotes">Notas <span class="normal-case font-normal">(opc.)</span></label><input id="fNotes" class="field w-full" placeholder="Vehículo, patente, detalle…"></div>
+
+            <button type="submit" class="w-full bg-black hover:bg-neutral-800 active:scale-[.98] text-white font-semibold text-base rounded-full py-2 pl-7 pr-2 transition flex items-center justify-between">
+              <span id="btnSaveText">Guardar trabajo</span>
+              <span class="w-11 h-11 rounded-full bg-neon text-black grid place-items-center"><svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
+            </button>
+            <!-- Aparece después de guardar: el ticket se genera solo si el cerrajero lo pide -->
+            <div id="savedBar" class="hidden fade-in card-soft p-3 pl-4 flex items-center gap-3">
+              <span class="w-8 h-8 rounded-full bg-neon text-black grid place-items-center font-black shrink-0">✓</span>
+              <p id="savedText" class="flex-1 text-sm"></p>
+              <button type="button" id="btnSavedTicket" class="px-4 py-2 rounded-full bg-black text-white hover:bg-neutral-800 text-sm font-semibold whitespace-nowrap">🧾 Generar ticket</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- Lista al costado (PC): cerrajero = mis trabajos; admin = últimos cargados -->
+      <section id="sec-side" class="min-w-0 hidden lg:block"></section>
+    </div>
+
+    <!-- ===================== VISTA: TRABAJOS / HISTORIAL ===================== -->
+    <div id="view-trabajos" class="hidden space-y-5">
+      <div class="card p-4 space-y-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <h2 id="histTitle" class="font-bold text-lg mr-auto"></h2>
+          <button id="btnExport" class="admin-only text-sm font-semibold px-5 py-2.5 rounded-full bg-black hover:bg-neutral-800 text-white">Exportar Excel/CSV</button>
+        </div>
+        <div class="flex flex-wrap gap-2 items-center">
+          <div id="periodChips" class="flex flex-wrap gap-2"></div>
+          <div id="customRange" class="hidden items-center gap-2 text-sm">
+            <input id="fFrom" type="date" class="field text-sm"> a <input id="fTo" type="date" class="field text-sm">
+          </div>
+          <select id="filterWorker" class="admin-only field text-sm"></select>
+          <input id="filterSearch" type="search" placeholder="Buscar servicio, cliente, N°…" class="field text-sm flex-1 min-w-[160px]">
+        </div>
+      </div>
+
+      <!-- Resumen (solo administrador) -->
+      <div id="adminSummary" class="admin-only space-y-3">
+        <div id="kpis" class="grid grid-cols-2 xl:grid-cols-4 gap-3"></div>
+        <div id="workerCards" class="grid sm:grid-cols-2 xl:grid-cols-3 gap-3"></div>
+      </div>
+      <!-- Resumen propio (solo cerrajero: cantidad de trabajos, sin recaudación) -->
+      <div id="workerSummary" class="worker-only card-soft bubble p-5 text-sm"></div>
+
+      <div id="jobsContainer" class="card"></div>
+    </div>
+
+    <!-- ===================== VISTA: AJUSTES (admin) ===================== -->
+    <div id="view-ajustes" class="hidden grid grid-cols-1 xl:grid-cols-2 gap-5 items-start">
+      <div class="card p-5 space-y-3">
+        <h3 class="font-bold text-lg">Datos del negocio (ticket)</h3>
+        <div><label class="lbl">Nombre</label><input data-set="bizName" class="field w-full"></div>
+        <div><label class="lbl">Rubro / subtítulo</label><input data-set="bizSub" class="field w-full"></div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="lbl">Teléfono</label><input data-set="bizPhone" class="field w-full"></div>
+          <div><label class="lbl">Dirección</label><input data-set="bizAddress" class="field w-full"></div>
+        </div>
+        <div><label class="lbl">Mensaje al pie del ticket</label><input data-set="ticketFooter" class="field w-full"></div>
+      </div>
+
+      <div class="card p-5">
+        <h3 class="font-bold text-lg mb-1">Cerrajeros</h3>
+        <p class="text-xs text-base-400 mb-3">Opcional: un PIN por cerrajero para que nadie entre con el nombre de otro.</p>
+        <div id="teamList" class="space-y-2 mb-3"></div>
+        <form id="addWorkerForm" class="flex gap-2">
+          <input id="newWorker" required placeholder="Nombre del cerrajero" class="field flex-1 text-sm">
+          <button class="px-4 rounded-full bg-black text-white font-semibold text-sm">Agregar</button>
+        </form>
+        <div class="border-t border-base-600 mt-5 pt-4">
+          <button id="btnChangeAdminPin" class="w-full py-2.5 rounded-full bg-base-700 hover:bg-base-600 text-sm font-semibold">Cambiar PIN de administrador</button>
+        </div>
+      </div>
+
+      <div class="card p-5 xl:col-span-2">
+        <div class="flex flex-wrap items-center gap-2 mb-1">
+          <h3 class="font-bold text-lg mr-auto">Servicios y precios base</h3>
+          <button id="btnResetServices" class="text-xs text-base-400 hover:text-accent underline">Restaurar lista original</button>
+        </div>
+        <p class="text-xs text-base-400 mb-4">Los cambios se guardan solos. Los trabajos ya cargados conservan su precio.</p>
+        <div id="svcManage" class="grid lg:grid-cols-2 gap-3 mb-4"></div>
+        <form id="addSvcForm" class="grid grid-cols-2 sm:grid-cols-[1fr_1fr_130px_auto] gap-2">
+          <input id="newSvcCat" list="catList" required placeholder="Categoría" class="field text-sm"><datalist id="catList"></datalist>
+          <input id="newSvcName" required placeholder="Servicio" class="field text-sm">
+          <input id="newSvcPrice" type="number" min="0" required placeholder="Precio" class="field text-sm">
+          <button class="px-4 py-2 rounded-full bg-black text-white font-semibold text-sm">Agregar</button>
+        </form>
+      </div>
+
+      <div class="card p-5 xl:col-span-2">
+        <h3 class="font-bold text-lg mb-1">Datos</h3>
+        <p class="text-xs text-base-400 mb-3">La información se guarda en este dispositivo (localStorage). Descargá un respaldo cada tanto.</p>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <button id="btnBackup" class="py-2.5 rounded-full bg-base-700 hover:bg-base-600 text-sm font-semibold">Descargar respaldo</button>
+          <label class="py-2.5 rounded-full bg-base-700 hover:bg-base-600 text-sm font-semibold text-center cursor-pointer">Restaurar respaldo<input id="fileRestore" type="file" accept=".json" class="hidden"></label>
+          <button id="btnDemo" class="py-2.5 rounded-full bg-base-700 hover:bg-base-600 text-sm font-semibold">Cargar datos de ejemplo</button>
+          <button id="btnWipe" class="py-2.5 rounded-full border border-red-200 text-red-600 hover:bg-red-50 text-sm font-semibold">Borrar trabajos</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="max-w-7xl mx-auto px-4 pb-28 lg:pb-8 text-center text-xs text-base-400">Software de gestión provisto por <b class="text-slate-300">Zippy</b></footer>
+  <nav id="mobileNav" class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-base-600 safe-bottom"></nav>
+</section>
+
+<!-- ===================== MODAL: PIN ===================== -->
+<div id="pinModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+  <form id="pinForm" class="fade-in w-full max-w-xs card p-6 text-center">
+    <h3 id="pinTitle" class="font-bold text-lg"></h3>
+    <p id="pinText" class="text-sm text-base-400 mb-4"></p>
+    <input id="pinInput" type="password" inputmode="numeric" maxlength="8" autocomplete="off" class="field w-full text-center text-2xl tracking-[.5em] font-mono mb-2">
+    <input id="pinInput2" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="Repetir PIN" class="hidden field w-full text-center text-2xl tracking-[.5em] font-mono mb-2 placeholder:text-sm placeholder:tracking-normal">
+    <p id="pinError" class="text-xs text-red-600 min-h-[1rem] mb-2"></p>
+    <div class="flex gap-2">
+      <button type="button" data-close="pinModal" class="flex-1 py-2.5 rounded-full bg-base-700 font-semibold">Cancelar</button>
+      <button class="flex-1 py-2.5 rounded-full bg-black hover:bg-neutral-800 text-white font-bold">Aceptar</button>
+    </div>
+  </form>
+</div>
+
+<!-- ===================== MODAL: TICKET ===================== -->
+<div id="ticketModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
+  <div class="fade-in w-full sm:max-w-md bg-white rounded-t-[2rem] sm:rounded-[2rem] max-h-[95vh] flex flex-col safe-bottom">
+    <div class="px-5 py-4 flex items-center border-b border-base-600">
+      <h3 id="ticketTitle" class="font-bold text-lg flex-1">Ticket</h3>
+      <button data-close="ticketModal" class="text-base-400 hover:text-black text-2xl leading-none">&times;</button>
+    </div>
+    <div class="p-5 overflow-y-auto scroll-thin bg-soft">
+      <div id="ticketPreview" class="ticket rounded-2xl p-5 shadow-xl shadow-indigo-900/10 mx-auto max-w-[340px]"></div>
+    </div>
+    <!-- Envío al WhatsApp del cliente -->
+    <div class="px-4 pt-4 border-t border-base-600">
+      <label class="lbl" for="tkPhone">WhatsApp del cliente</label>
+      <div class="flex gap-2">
+        <input id="tkPhone" type="tel" inputmode="tel" placeholder="Ej: 351 555 1234" class="field flex-1 min-w-0">
+        <button id="tkWa" class="px-5 rounded-full bg-[#25D366] hover:brightness-105 text-black font-bold text-sm whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5">
+          <svg viewBox="0 0 24 24" class="w-4 h-4" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm5.3 14.1c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.3-.7-2.8-1.1-4.6-4-4.7-4.2-.1-.2-1.1-1.5-1.1-2.9s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.4 0 .5l-.3.5-.4.4c-.1.2-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.4 2.4 1.5.3.1.5.1.7-.1l.9-1.1c.2-.3.4-.2.7-.1l1.9.9c.3.1.5.2.5.3.1.2.1.7-.1 1.2Z"/></svg>
+          Enviar imagen
+        </button>
+      </div>
+      <p id="tkPhoneHint" class="text-xs mt-1.5 min-h-[1rem] text-base-400"></p>
+      <button id="tkWaText" class="text-xs text-base-400 hover:text-black underline mt-1">o enviar el detalle como texto</button>
+    </div>
+    <div class="p-4 pt-2 grid grid-cols-3 gap-2">
+      <button id="tkCopy"  class="py-3 rounded-full bg-base-700 hover:bg-base-600 font-semibold text-sm">📋 Copiar</button>
+      <button id="tkPrint" class="py-3 rounded-full bg-base-700 hover:bg-base-600 font-semibold text-sm">🖨 Imprimir</button>
+      <button id="tkPng"   class="py-3 rounded-xl bg-base-700 hover:bg-base-600 font-semibold text-sm">⬇ Imagen</button>
+    </div>
+  </div>
+</div>
+
+<!-- Confirmación -->
+<div id="confirmModal" class="hidden fixed inset-0 z-[60] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="fade-in w-full max-w-sm card p-6">
+    <h3 id="confirmTitle" class="font-bold text-lg mb-2"></h3>
+    <p id="confirmText" class="text-sm text-base-400 mb-5"></p>
+    <div class="flex gap-2">
+      <button id="confirmNo" class="flex-1 py-2.5 rounded-full bg-base-700 font-semibold">Cancelar</button>
+      <button id="confirmYes" class="flex-1 py-2.5 rounded-full font-bold"></button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="hidden"></div>
+<!-- Zona que se imprime (solo el ticket) -->
+<div id="printArea"></div>
+
+<script>
+/* =====================================================================
+   Cerrajería · Gestión de trabajos y cobros
+   - Roles: Administrador (PIN) / Cerrajero (elige su nombre, PIN opcional)
+   - Varios servicios por trabajo, descuento $ o %, fecha sin hora
+   - Ticket: copiar para WhatsApp, abrir WhatsApp, imprimir/PDF, PNG
+   Todo se guarda en localStorage.
+===================================================================== */
+
+// ---------- 1. DATOS INICIALES ----------
+const STORAGE_KEY = 'cerrajeria_tickets_v1';
+const SESSION_KEY = 'cerrajeria_tickets_session';
+const PAY_METHODS = ['Efectivo', 'Transferencia', 'Tarjeta'];
+const PAY_STYLE = { Efectivo:'text-emerald-600', Transferencia:'text-sky-700', Tarjeta:'text-violet-600' };
+
+const DEFAULT_SERVICES = [
+  ['Cambio de combinación','Cerradura 4 placas · Mostrador',22000], ['Cambio de combinación','Cerradura 4 placas · Domicilio',30000],
+  ['Cambio de combinación','Cerradura 6 placas · Mostrador',30000], ['Cambio de combinación','Cerradura 6 placas · Domicilio',40000],
+  ['Levantacristales','Reparación una guía',80000], ['Levantacristales','Reparación dos guías',110000],
+  ['Cerraduras de auto','Reparación complejidad nivel 1',80000], ['Cerraduras de auto','Reparación complejidad nivel 2',120000],
+  ['Cerraduras de auto','Reparación complejidad nivel 3',160000], ['Cerraduras de auto','Destrabe de puerta de auto',35000],
+  ['Cerraduras de auto','Destapizado de puerta de auto',25000],
+  ['Copia de llaves','Copia de llave sin chip',35000], ['Copia de llaves','Llave codificada Yale',80000],
+  ['Copia de llaves','Llave codificada MAPA',110000], ['Copia de llaves','Llave codificada 4A y MQB',160000],
+  ['Copia de llaves','Llave codificada con mando',220000],
+  ['Apertura de auto','Apertura con bolsa',40000], ['Apertura de auto','Apertura con ganzúa',90000],
+].map(([cat,name,price],i) => ({ id:'s'+(i+1), cat, name, price }));
+
+const freshState = () => ({
+  settings: { bizName:'Confort Car', bizSub:'Cerrajería automotor', bizPhone:'', bizAddress:'', ticketFooter:'¡Gracias por su confianza!', adminPin:null },
+  workers: [ { id:'w1', name:'Mauricio', pin:null }, { id:'w2', name:'Emanuel', pin:null } ],
+  services: structuredClone(DEFAULT_SERVICES),
+  jobs: [],      // { id, num, date:'YYYY-MM-DD', workerId, workerName, items:[{serviceId,cat,name,price,qty}], subtotal, discountType, discountValue, discountAmount, total, method, client, phone, notes, createdAt }
+  nextNum: 1
+});
+
+// ---------- 2. ESTADO ----------
+let state = loadState();
+let session = null;                  // { role:'admin' } | { role:'worker', workerId }
+let view = 'cargar';
+let editingId = null;
+let form = { items:[], method:'Efectivo', dtype:'amount' };
+let filters = { period:'today', from:'', to:'', worker:'', q:'' };
+let currentTicket = null;
+
+function loadState(){
+  try { const r = localStorage.getItem(STORAGE_KEY); if (r){ const s = JSON.parse(r), b = freshState(); return { ...b, ...s, settings:{ ...b.settings, ...s.settings } }; } }
+  catch(e){ console.warn(e); }
+  return freshState();
+}
+function saveState(){ try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch(e){ toast('No se pudo guardar', 'error'); } }
+
+// ---------- 3. UTILIDADES ----------
+const $  = (s, el=document) => el.querySelector(s);
+const $$ = (s, el=document) => [...el.querySelectorAll(s)];
+const money = n => '$' + Math.round(Number(n)||0).toLocaleString('es-AR');
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm = s => String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
+const isAdmin = () => session?.role === 'admin';
+const isDesktop = () => window.innerWidth >= 1024;
+const workerById = id => state.workers.find(w => w.id === id);
+const pad = n => String(n).padStart(2,'0');
+const sum = (a, f) => a.reduce((t, x) => t + (+f(x) || 0), 0);
+
+/** Fechas como texto 'YYYY-MM-DD' (sin hora en ningún lado). */
+const dateStr = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const todayStr = () => dateStr(new Date());
+const fmtDate = s => { const [y,m,d] = s.split('-'); return `${d}/${m}/${y}`; };
+const ticketNum = n => 'N° ' + String(n).padStart(5,'0');
+function weekStartStr(){ const d = new Date(); d.setDate(d.getDate() - ((d.getDay()+6)%7)); return dateStr(d); }
+function monthStartStr(){ const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-01`; }
+function hashPin(p){ let h=5381; const s='cerr:'+p; for (let i=0;i<s.length;i++) h=((h<<5)+h+s.charCodeAt(i))|0; return 'h'+(h>>>0).toString(36); }
+
+let toastT;
+function toast(msg, type='ok'){
+  const t = $('#toast'); t.textContent = msg;
+  t.className = 'fixed top-20 left-1/2 -translate-x-1/2 z-[70] px-5 py-3 rounded-full shadow-2xl font-semibold text-sm fade-in ' + (type==='error'?'bg-red-600 text-white':'bg-black text-white');
+  clearTimeout(toastT); toastT = setTimeout(()=>t.classList.add('hidden'), 2500);
+}
+function confirmDialog(title, text, yes='Eliminar', danger=true){
+  return new Promise(res=>{
+    $('#confirmTitle').textContent = title; $('#confirmText').textContent = text; $('#confirmYes').textContent = yes;
+    $('#confirmYes').className = 'flex-1 py-2.5 rounded-full font-bold ' + (danger?'bg-red-600 hover:bg-red-500 text-white':'bg-black text-white');
+    const m = $('#confirmModal'); m.classList.remove('hidden');
+    const done = v => { m.classList.add('hidden'); res(v); };
+    $('#confirmYes').onclick = () => done(true); $('#confirmNo').onclick = () => done(false);
+  });
+}
+function renderBiz(){
+  $$('[data-biz-name]').forEach(e => e.textContent = state.settings.bizName || 'Cerrajería');
+  $$('[data-biz-sub]').forEach(e => e.textContent = state.settings.bizSub || '');
+  document.title = (state.settings.bizName || 'Cerrajería') + ' · Trabajos y Cobros';
+}
+
+// ---------- 4. INGRESO POR ROL ----------
+function renderLogin(){
+  renderBiz();
+  $('#loginWorkers').innerHTML = state.workers.map(w => `
+    <button data-login-worker="${w.id}" class="w-full flex items-center gap-3 p-2 pr-4 rounded-full bg-base-900 border-2 border-transparent hover:border-accent text-left transition">
+      <span class="w-10 h-10 rounded-full bg-accent text-white grid place-items-center font-bold">${esc(w.name[0])}</span>
+      <span class="flex-1 font-semibold">${esc(w.name)}</span>${w.pin?'<span class="text-xs text-base-400">🔒 PIN</span>':''}
+    </button>`).join('') || '<p class="text-sm text-base-400">El administrador todavía no cargó cerrajeros.</p>';
+  $('#screen-login').classList.remove('hidden'); $('#screen-app').classList.add('hidden');
+  document.body.classList.remove('admin');
+}
+/* Modal de PIN reutilizable: mode = 'admin-create' | 'admin-enter' | 'admin-change' | 'worker-enter' | 'worker-set' */
+let pinCtx = null;
+function openPin(mode, extra={}){
+  pinCtx = { mode, ...extra };
+  const w = extra.workerId && workerById(extra.workerId);
+  const cfg = {
+    'admin-create': ['Crear PIN de administrador', 'Elegí un PIN de 4 a 8 números.', true],
+    'admin-enter':  ['Administrador', 'Ingresá tu PIN', false],
+    'admin-change': ['Nuevo PIN de administrador', 'Ingresalo dos veces', true],
+    'worker-enter': [w?.name || '', 'Ingresá tu PIN', false],
+    'worker-set':   ['PIN de ' + (w?.name||''), 'De 4 a 8 números. Dejalo vacío y aceptá para quitarlo.', true],
+  }[mode];
+  $('#pinTitle').textContent = cfg[0]; $('#pinText').textContent = cfg[1];
+  $('#pinInput2').classList.toggle('hidden', !cfg[2]);
+  $('#pinInput').value = $('#pinInput2').value = ''; $('#pinError').textContent = '';
+  $('#pinModal').classList.remove('hidden'); setTimeout(()=>$('#pinInput').focus(), 50);
+}
+$('#pinForm').addEventListener('submit', e=>{
+  e.preventDefault();
+  const p = $('#pinInput').value.trim(), p2 = $('#pinInput2').value.trim(), err = m => $('#pinError').textContent = m;
+  const { mode, workerId } = pinCtx;
+  if (mode === 'worker-set' && !p && !p2){ workerById(workerId).pin = null; saveState(); $('#pinModal').classList.add('hidden'); renderAjustes(); return toast('PIN quitado'); }
+  if (!/^\d{4,8}$/.test(p)) return err('El PIN debe tener de 4 a 8 números');
+  if (['admin-create','admin-change','worker-set'].includes(mode)){
+    if (p !== p2) return err('Los PIN no coinciden');
+    if (mode === 'worker-set') workerById(workerId).pin = hashPin(p); else state.settings.adminPin = hashPin(p);
+    saveState(); $('#pinModal').classList.add('hidden');
+    if (mode === 'admin-create') return startSession({ role:'admin' });
+    if (mode === 'worker-set') renderAjustes();
+    return toast('PIN guardado');
+  }
+  if (mode === 'admin-enter'){ if (hashPin(p) !== state.settings.adminPin) return err('PIN incorrecto'); $('#pinModal').classList.add('hidden'); return startSession({ role:'admin' }); }
+  if (mode === 'worker-enter'){ if (hashPin(p) !== workerById(workerId).pin) return err('PIN incorrecto'); $('#pinModal').classList.add('hidden'); return startSession({ role:'worker', workerId }); }
+});
+$('#btnLoginAdmin').onclick = () => openPin(state.settings.adminPin ? 'admin-enter' : 'admin-create');
+$('#loginWorkers').addEventListener('click', e=>{
+  const b = e.target.closest('[data-login-worker]'); if (!b) return;
+  const w = workerById(b.dataset.loginWorker);
+  w.pin ? openPin('worker-enter', { workerId:w.id }) : startSession({ role:'worker', workerId:w.id });
+});
+
+/** Vuelve a leer los datos guardados (por si se cargaron trabajos en otra pestaña o ventana). */
+function reloadState(){ state = loadState(); }
+function startSession(s){
+  reloadState();
+  session = s;
+  // El cerrajero queda logueado en su dispositivo; el administrador siempre pide PIN al abrir.
+  if (s.role === 'worker') localStorage.setItem(SESSION_KEY, JSON.stringify(s)); else localStorage.removeItem(SESSION_KEY);
+  filters = { period:'today', from:'', to:'', worker:'', q:'' };
+  document.body.classList.toggle('admin', isAdmin());
+  $('#screen-login').classList.add('hidden'); $('#screen-app').classList.remove('hidden');
+  $('#roleLabel').textContent = isAdmin() ? 'Panel de Administrador' : 'Cerrajero · ' + workerById(s.workerId).name;
+  $$('.admin-only').forEach(el => el.classList.toggle('hidden', !isAdmin()));
+  $$('.worker-only').forEach(el => el.classList.toggle('hidden', isAdmin()));
+  resetForm(); $('#savedBar').classList.add('hidden'); lastSavedId = null; showView('cargar');
+}
+$('#btnLogout').onclick = () => { session = null; localStorage.removeItem(SESSION_KEY); closeMs(); renderLogin(); };
+
+// ---------- 5. NAVEGACIÓN ----------
+const ICONS = {
+  cargar:'<path d="M12 5v14M5 12h14"/>',
+  trabajos:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+  ajustes:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>'
+};
+const navItems = () => isAdmin() ? [['cargar','Cargar'],['trabajos','Historial'],['ajustes','Ajustes']] : [['cargar','Cargar'],['trabajos','Mis trabajos']];
+function renderNav(){
+  const items = navItems();
+  $('#mobileNav').innerHTML = `<div class="grid" style="grid-template-columns:repeat(${items.length},1fr)">` + items.map(([id,l]) => `
+    <button data-view="${id}" class="py-2.5 flex flex-col items-center gap-1 ${view===id?'text-black':'text-base-400'}">
+      <span class="px-5 py-1 rounded-full ${view===id?'bg-neon':''}"><svg viewBox="0 0 24 24" class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">${ICONS[id]}</svg></span>
+      <span class="text-[11px] font-semibold">${l}</span></button>`).join('') + '</div>';
+  $('#deskNav').innerHTML = items.map(([id,l]) => `<button data-view="${id}" class="px-4 py-2 rounded-full text-sm font-semibold ${view===id?'bg-black text-white':'text-base-400 hover:text-black hover:bg-base-700'}">${l}</button>`).join('');
+}
+function showView(v){
+  reloadState();
+  if (!isAdmin() && v === 'ajustes') v = 'cargar';
+  view = v;
+  ['cargar','trabajos','ajustes'].forEach(id => $('#view-'+id).classList.toggle('hidden', id !== v));
+  renderNav();
+  if (v === 'cargar') renderSide();
+  if (v === 'trabajos') renderTrabajos();
+  if (v === 'ajustes') renderAjustes();
+}
+document.addEventListener('click', e=>{ const b = e.target.closest('[data-view]'); if (b){ showView(b.dataset.view); window.scrollTo({ top:0 }); } });
+
+// ---------- 6. FORMULARIO ----------
+function resetForm(){
+  editingId = null;
+  form = { items:[], method:'Efectivo', dtype:'amount' };
+  $('#jobForm').reset();
+  $('#fDate').value = todayStr();                       // solo el día de hoy, editable
+  $('#formTitle').innerHTML = '<span class="w-2 h-2 rounded-full bg-accent"></span> Nuevo trabajo';
+  $('#btnSaveText').textContent = 'Guardar trabajo';
+  $('#btnCancelEdit').classList.add('hidden');
+  renderWorkerField(); renderSelected(); renderPay(); renderDtype(); calcTotals();
+}
+function renderWorkerField(selected){
+  // Cerrajero: queda fijo en su nombre. Admin: elige de la lista.
+  $('#fWorker').classList.toggle('hidden', !isAdmin());
+  $('#fWorkerFixed').classList.toggle('hidden', isAdmin());
+  if (isAdmin()){
+    const cur = selected || $('#fWorker').value;
+    $('#fWorker').innerHTML = '<option value="">Elegir…</option>' + state.workers.map(w => `<option value="${w.id}" ${cur===w.id?'selected':''}>${esc(w.name)}</option>`).join('');
+  } else $('#fWorkerFixed').textContent = workerById(session.workerId)?.name || '';
+}
+function renderPay(){
+  $('#payChips').innerHTML = PAY_METHODS.map(m => `<button type="button" data-method="${m}" aria-pressed="${form.method===m}" class="chip py-3 rounded-lg border border-base-500 bg-base-900 hover:border-accent text-sm font-medium">${m}</button>`).join('');
+}
+function renderDtype(){
+  $$('.dtype').forEach(b => { const on = b.dataset.dtype === form.dtype; b.className = 'dtype w-10 py-1.5 rounded-full text-sm font-bold ' + (on?'bg-black text-white':'text-base-400 hover:text-black'); });
+  $('#fDiscount').placeholder = form.dtype === 'percent' ? '0 %' : '$ 0';
+}
+/** Calcula subtotal, descuento y total. */
+function computeTotals(items, dtype, dval){
+  const subtotal = Math.round(sum(items, i => i.price * i.qty));
+  let discount = dtype === 'percent' ? subtotal * (dval||0) / 100 : (dval||0);
+  discount = Math.round(Math.min(Math.max(discount, 0), subtotal));
+  return { subtotal, discount, total: subtotal - discount };
+}
+function calcTotals(){
+  const dval = parseFloat($('#fDiscount').value) || 0;
+  const t = computeTotals(form.items, form.dtype, dval);
+  $('#tSubtotal').textContent = money(t.subtotal);
+  $('#tDiscount').textContent = '−' + money(t.discount);
+  $('#tDiscLabel').textContent = 'Descuento' + (form.dtype==='percent' && dval ? ` (${dval}%)` : '');
+  $('#tTotal').textContent = money(t.total);
+  const over = form.dtype==='percent' ? dval > 100 : dval > t.subtotal && t.subtotal > 0;
+  $('#discountErr').textContent = over ? 'El descuento supera el subtotal: se aplica como máximo el 100%.' : '';
+  return { ...t, dval };
+}
+
+// ----- Selector múltiple con buscador -----
+function openMs(){ $('#msPanel').classList.remove('hidden'); $('#msSearch').value=''; renderMsList(); setTimeout(()=>$('#msSearch').focus(), 30); }
+function closeMs(){ $('#msPanel').classList.add('hidden'); }
+function isSelected(id){ return form.items.some(i => i.serviceId === id); }
+function renderMsList(){
+  const q = norm($('#msSearch').value.trim());
+  const match = state.services.filter(s => !q || norm(s.name + ' ' + s.cat).split(/\s+/).join(' ').includes(q) || q.split(/\s+/).every(w => norm(s.name+' '+s.cat).includes(w)));
+  const cats = [...new Set(match.map(s => s.cat))];
+  let html = cats.map(c => `
+    <p class="px-3 pt-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-base-400 sticky top-0 bg-base-800">${esc(c)}</p>
+    ${match.filter(s=>s.cat===c).map(s => { const on = isSelected(s.id); return `
+      <button type="button" data-ms="${s.id}" class="w-full flex items-center gap-3 px-3 py-2.5 text-left hover:bg-base-700 ${on?'bg-accent/10':''}">
+        <span class="w-5 h-5 rounded-full border-2 ${on?'bg-neon border-neon text-black':'border-base-500'} grid place-items-center shrink-0 text-xs font-black">${on?'✓':''}</span>
+        <span class="flex-1 text-sm ${on?'text-black font-semibold':''}">${esc(s.name)}</span>
+        <span class="font-mono text-sm ${on?'text-accent':'text-slate-300'}">${money(s.price)}</span>
+      </button>`; }).join('')}`).join('');
+  if (!match.length) html = `<p class="px-3 py-4 text-sm text-base-400">No hay servicios que coincidan.</p>`;
+  if (q) html += `<button type="button" id="msCustom" class="w-full px-3 py-3 text-left text-sm text-accent hover:bg-base-700 border-t border-base-600">+ Agregar “${esc($('#msSearch').value.trim())}” como servicio manual</button>`;
+  $('#msList').innerHTML = html;
+  $('#msCount').textContent = `${form.items.length} seleccionado${form.items.length===1?'':'s'} · ${money(sum(form.items,i=>i.price*i.qty))}`;
+}
+function toggleService(id){
+  if (isSelected(id)) form.items = form.items.filter(i => i.serviceId !== id);
+  else { const s = state.services.find(x => x.id === id); form.items.push({ serviceId:s.id, cat:s.cat, name:s.name, price:s.price, qty:1 }); }
+  renderMsList(); renderSelected();
+}
+function renderSelected(){
+  const n = form.items.length;
+  $('#msTriggerText').textContent = n ? `${n} servicio${n===1?'':'s'} seleccionado${n===1?'':'s'}` : 'Buscar y seleccionar servicios…';
+  $('#msTriggerText').classList.toggle('text-base-400', !n);
+  $('#selList').innerHTML = form.items.map((it, i) => `
+    <li class="card-soft !rounded-2xl p-3">
+      <div class="flex items-start gap-2">
+        <div class="flex-1 min-w-0">
+          <p class="text-sm font-semibold leading-tight">${esc(it.name)}</p>
+          <p class="text-[11px] text-base-400">${esc(it.cat || 'Servicio manual')}</p>
+        </div>
+        <button type="button" data-rm="${i}" title="Quitar" class="w-7 h-7 rounded hover:bg-red-50 hover:text-red-600 text-base-400 shrink-0">&times;</button>
+      </div>
+      <div class="flex items-center gap-2 mt-2">
+        <div class="flex items-center bg-white rounded-full">
+          <button type="button" data-qty="${i}" data-d="-1" class="w-8 h-8 text-lg">−</button>
+          <span class="w-6 text-center font-mono text-sm">${it.qty}</span>
+          <button type="button" data-qty="${i}" data-d="1" class="w-8 h-8 text-lg">+</button>
+        </div>
+        <span class="text-xs text-base-400">×</span>
+        <div class="relative flex-1">
+          <span class="absolute left-3 top-1/2 -translate-y-1/2 text-base-400 text-sm">$</span>
+          <input data-price="${i}" type="number" min="0" step="any" value="${it.price}" class="w-full bg-white border border-transparent rounded-full pl-6 pr-3 py-1.5 font-mono text-sm text-right focus:outline-none focus:border-accent">
+        </div>
+        <span class="font-mono font-bold text-sm w-24 text-right">${money(it.price*it.qty)}</span>
+      </div>
+    </li>`).join('');
+  calcTotals();
+}
+$('#msTrigger').onclick = () => $('#msPanel').classList.contains('hidden') ? openMs() : closeMs();
+$('#msDone').onclick = closeMs;
+$('#msSearch').addEventListener('input', renderMsList);
+$('#msSearch').addEventListener('keydown', e=>{
+  if (e.key === 'Escape') closeMs();
+  if (e.key === 'Enter'){ e.preventDefault(); const first = $('#msList [data-ms]'); if (first) toggleService(first.dataset.ms); }
+});
+$('#msList').addEventListener('click', e=>{
+  const b = e.target.closest('[data-ms]'); if (b) return toggleService(b.dataset.ms);
+  if (e.target.closest('#msCustom')){
+    form.items.push({ serviceId:null, cat:'', name:$('#msSearch').value.trim(), price:0, qty:1 });
+    $('#msSearch').value=''; renderMsList(); renderSelected(); closeMs();
+    setTimeout(()=>{ const inp = $$('#selList [data-price]').pop(); inp?.focus(); inp?.select(); }, 30);
+    toast('Ingresá el precio del servicio manual');
+  }
+});
+// composedPath: el clic dentro del panel re-dibuja la lista, así que se mira el recorrido original del evento
+document.addEventListener('click', e=>{ if (!e.composedPath().some(el => el.id === 'msWrap')) closeMs(); });
+$('#selList').addEventListener('click', e=>{
+  const rm = e.target.closest('[data-rm]'); if (rm){ form.items.splice(+rm.dataset.rm, 1); return renderSelected(); }
+  const q = e.target.closest('[data-qty]'); if (q){ const it = form.items[+q.dataset.qty]; it.qty = Math.max(1, it.qty + +q.dataset.d); renderSelected(); }
+});
+$('#selList').addEventListener('input', e=>{
+  const i = e.target.dataset.price; if (i === undefined) return;
+  form.items[+i].price = Math.max(0, parseFloat(e.target.value) || 0);
+  e.target.closest('li').querySelector('.w-24').textContent = money(form.items[+i].price * form.items[+i].qty);
+  calcTotals();
+});
+$('#selList').addEventListener('change', e=>{ if (e.target.dataset.price !== undefined) renderSelected(); });
+
+$$('.dtype').forEach(b => b.onclick = () => { form.dtype = b.dataset.dtype; renderDtype(); calcTotals(); });
+$('#fDiscount').addEventListener('input', calcTotals);
+$('#payChips').addEventListener('click', e=>{ const b = e.target.closest('[data-method]'); if (b){ form.method = b.dataset.method; renderPay(); } });
+$('#btnCancelEdit').onclick = resetForm;
+$('#msTrigger').addEventListener('click', () => $('#savedBar').classList.add('hidden'));
+
+// Guardar
+$('#jobForm').addEventListener('submit', e=>{
+  e.preventDefault();
+  const workerId = isAdmin() ? $('#fWorker').value : session.workerId;
+  const date = $('#fDate').value;
+  if (!workerId) return toast('Elegí el cerrajero', 'error');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return toast('Elegí la fecha', 'error');
+  if (!form.items.length) return toast('Seleccioná al menos un servicio', 'error');
+  if (form.items.some(i => !i.name)) return toast('Hay un servicio sin nombre', 'error');
+
+  const t = calcTotals();
+  const data = {
+    date, workerId, workerName: workerById(workerId).name,
+    items: form.items.map(i => ({ ...i })),
+    subtotal: t.subtotal, discountType: form.dtype, discountValue: t.dval, discountAmount: t.discount, total: t.total,
+    method: form.method, client: $('#fClient').value.trim(), phone: $('#fPhone').value.trim(), notes: $('#fNotes').value.trim()
+  };
+  let job;
+  if (editingId){
+    job = state.jobs.find(j => j.id === editingId); Object.assign(job, data, { editedAt: new Date().toISOString() });
+    toast('Trabajo actualizado');
+  } else {
+    job = { id: uid(), num: state.nextNum++, createdAt: new Date().toISOString(), createdBy: isAdmin() ? 'admin' : session.workerId, ...data };
+    state.jobs.push(job);
+  }
+  saveState();
+  const keepWorker = isAdmin() ? workerId : null;
+  resetForm(); if (keepWorker) renderWorkerField(keepWorker);
+  renderSide();
+  // No se abre el ticket: queda el aviso con el botón para generarlo si el cliente lo pide
+  lastSavedId = job.id;
+  $('#savedText').innerHTML = `<b>${ticketNum(job.num)}</b> guardado · <span class="font-mono">${money(job.total)}</span>${job.client?' · '+esc(job.client):''}`;
+  $('#savedBar').classList.remove('hidden');
+});
+let lastSavedId = null;
+$('#btnSavedTicket').onclick = () => lastSavedId && openTicket(lastSavedId);
+
+function startEdit(id){
+  const j = state.jobs.find(x => x.id === id); if (!j || !canModify(j)) return;
+  editingId = id;
+  form = { items: j.items.map(i => ({ ...i })), method: j.method, dtype: j.discountType || 'amount' };
+  $('#fDate').value = j.date; renderWorkerField(j.workerId);
+  $('#fDiscount').value = j.discountValue || ''; $('#fClient').value = j.client || ''; $('#fPhone').value = j.phone || ''; $('#fNotes').value = j.notes || '';
+  $('#formTitle').innerHTML = `<span class="w-2 h-2 rounded-full bg-sky-400"></span> Editando ${ticketNum(j.num)}`;
+  $('#btnSaveText').textContent = 'Guardar cambios'; $('#savedBar').classList.add('hidden');
+  $('#btnCancelEdit').classList.remove('hidden');
+  renderSelected(); renderPay(); renderDtype(); calcTotals();
+  showView('cargar'); window.scrollTo({ top:0, behavior:'smooth' });
+}
+/** Admin: todo. Cerrajero: solo sus trabajos y con fecha de hoy. */
+function canModify(j){ return isAdmin() || (j.workerId === session.workerId && j.date === todayStr()); }
+
+// ---------- 7. LISTADOS ----------
+function visibleJobs(){
+  // El cerrajero SOLO ve los trabajos que él cargó / hizo
+  return isAdmin() ? state.jobs : state.jobs.filter(j => j.workerId === session.workerId);
+}
+function periodBounds(){
+  const t = todayStr();
+  switch (filters.period){
+    case 'today': return [t, t];
+    case 'week':  return [weekStartStr(), t];
+    case 'month': return [monthStartStr(), t];
+    case 'custom':return [filters.from || '0000-01-01', filters.to || '9999-12-31'];
+    default:      return ['0000-01-01', '9999-12-31'];
+  }
+}
+function filteredJobs(){
+  const [from, to] = periodBounds(), q = norm(filters.q);
+  return visibleJobs()
+    .filter(j => j.date >= from && j.date <= to)
+    .filter(j => !isAdmin() || !filters.worker || j.workerId === filters.worker)
+    .filter(j => !q || norm([j.num, ticketNum(j.num), j.client, j.notes, j.workerName, ...j.items.map(i=>i.name)].join(' ')).includes(q))
+    .sort((a,b) => b.date.localeCompare(a.date) || b.num - a.num);
+}
+const svcSummary = j => j.items.map(i => (i.qty>1?i.qty+'× ':'') + i.name).join(', ');
+
+/** Tabla (PC) + tarjetas (celular). `compact` = lista lateral del formulario. */
+function jobsHtml(list, compact=false){
+  if (!list.length) return `<div class="p-10 text-center text-base-400"><p class="font-semibold">No hay trabajos para mostrar</p><p class="text-sm">Probá con otro período o cargá uno nuevo.</p></div>`;
+  const actions = j => `
+    <button data-ticket="${j.id}" title="Ver ticket" class="h-8 px-3.5 rounded-full bg-soft text-accent hover:bg-accent hover:text-white text-xs font-semibold">Ticket</button>
+    ${canModify(j) ? `
+      <button data-edit="${j.id}" title="Editar" class="w-8 h-8 rounded-md hover:bg-base-600 text-base-400 hover:text-sky-700 inline-grid place-items-center"><svg viewBox="0 0 24 24" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
+      <button data-del="${j.id}" title="Eliminar" class="w-8 h-8 rounded-md hover:bg-base-600 text-base-400 hover:text-red-600 inline-grid place-items-center"><svg viewBox="0 0 24 24" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg></button>` : ''}`;
+  const disc = j => j.discountAmount ? `<span class="text-emerald-600">−${money(j.discountAmount)}</span>` : '<span class="text-base-500">—</span>';
+  const table = compact ? '' : `
+    <div class="hidden md:block overflow-x-auto scroll-thin"><table class="w-full text-sm">
+      <thead class="text-left text-xs uppercase tracking-wider text-base-400 bg-base-700/50"><tr>
+        <th class="px-4 py-3">N°</th><th class="px-4 py-3">Fecha</th>${isAdmin()?'<th class="px-4 py-3">Cerrajero</th>':''}
+        <th class="px-4 py-3">Servicios</th><th class="px-4 py-3 text-right">Subtotal</th><th class="px-4 py-3 text-right">Desc.</th>
+        <th class="px-4 py-3 text-right">Total</th><th class="px-4 py-3">Pago</th><th class="px-4 py-3"></th></tr></thead>
+      <tbody class="divide-y divide-base-600">${list.map(j => `
+        <tr class="hover:bg-base-700/40">
+          <td class="px-4 py-3 font-mono text-xs text-base-400">${String(j.num).padStart(5,'0')}</td>
+          <td class="px-4 py-3 font-mono text-xs whitespace-nowrap">${fmtDate(j.date)}</td>
+          ${isAdmin()?`<td class="px-4 py-3 font-semibold">${esc(j.workerName)}</td>`:''}
+          <td class="px-4 py-3 min-w-[240px]">${esc(svcSummary(j))}${j.client||j.notes?`<p class="text-xs text-base-400">${esc([j.client,j.notes].filter(Boolean).join(' · '))}</p>`:''}</td>
+          <td class="px-4 py-3 text-right font-mono">${money(j.subtotal)}</td>
+          <td class="px-4 py-3 text-right font-mono whitespace-nowrap">${disc(j)}</td>
+          <td class="px-4 py-3 text-right font-mono font-bold">${money(j.total)}</td>
+          <td class="px-4 py-3 text-xs ${PAY_STYLE[j.method]||''}">${esc(j.method)}</td>
+          <td class="px-4 py-3 text-right whitespace-nowrap">${actions(j)}</td>
+        </tr>`).join('')}</tbody></table></div>`;
+  const cards = `<ul class="${compact?'':'md:hidden'} divide-y divide-base-600">${list.map(j => `
+    <li class="p-4">
+      <div class="flex justify-between gap-3">
+        <div class="min-w-0">
+          <p class="text-xs text-base-400 font-mono">${ticketNum(j.num)} · ${fmtDate(j.date)}${isAdmin()?' · <span class="font-sans font-semibold text-slate-300">'+esc(j.workerName)+'</span>':''}</p>
+          <p class="font-semibold text-sm mt-0.5">${esc(svcSummary(j))}</p>
+          ${j.client||j.notes?`<p class="text-xs text-base-400 truncate">${esc([j.client,j.notes].filter(Boolean).join(' · '))}</p>`:''}
+        </div>
+        <div class="text-right shrink-0">
+          <p class="font-mono font-bold">${money(j.total)}</p>
+          ${j.discountAmount?`<p class="text-[11px] font-mono text-emerald-600">desc. −${money(j.discountAmount)}</p>`:''}
+          <p class="text-[11px] ${PAY_STYLE[j.method]||''}">${esc(j.method)}</p>
+        </div>
+      </div>
+      <div class="flex justify-end gap-1 mt-2">${actions(j)}</div>
+    </li>`).join('')}</ul>`;
+  return table + cards;
+}
+
+/** Lista al costado del formulario (PC). */
+function renderSide(){
+  const t = todayStr();
+  const list = visibleJobs().filter(j => j.date === t).sort((a,b) => b.num - a.num).slice(0, 15);
+  $('#sec-side').innerHTML = `<div class="card">
+    <div class="px-5 py-4 border-b border-base-600 flex items-center">
+      <h2 class="font-bold flex-1">${isAdmin()?'Cargados hoy (todo el equipo)':'Mis trabajos de hoy'}</h2>
+      <button data-view="trabajos" class="text-xs text-base-400 hover:text-black underline">Ver todos</button>
+    </div>${jobsHtml(list, true)}</div>`;
+}
+
+function renderTrabajos(){
+  $('#histTitle').textContent = isAdmin() ? 'Historial general' : 'Mis trabajos';
+  const periods = [['today','Hoy'],['week','Esta semana'],['month','Este mes'],['all','Todo'],['custom','Rango']];
+  $('#periodChips').innerHTML = periods.map(([id,l]) => `<button data-period="${id}" class="px-5 py-2 text-sm rounded-full ${filters.period===id?'bg-neon text-black font-semibold':'bg-base-700 text-slate-300 hover:bg-base-600'}">${l}</button>`).join('');
+  $('#customRange').classList.toggle('hidden', filters.period !== 'custom'); $('#customRange').classList.toggle('flex', filters.period === 'custom');
+  $('#fFrom').value = filters.from; $('#fTo').value = filters.to;
+  $('#filterWorker').innerHTML = '<option value="">Todos los cerrajeros</option>' + state.workers.map(w => `<option value="${w.id}" ${filters.worker===w.id?'selected':''}>${esc(w.name)}</option>`).join('');
+
+  const list = filteredJobs();
+  if (isAdmin()){
+    const total = sum(list, j => j.total), disc = sum(list, j => j.discountAmount);
+    // Primera tarjeta violeta con brillos; el resto lavanda con curva clara (estilo "Clear Task / Hold Task")
+    const kpi = (l, v, sub='', main=false) => `<div class="${main?'glow rounded-[1.6rem] col-span-2 xl:col-span-1':'card-soft bubble'} p-5 min-h-[150px] flex flex-col">
+      <p class="text-sm font-medium ${main?'text-white/85':'text-slate-300'}">${l}</p>
+      <p class="text-3xl sm:text-4xl font-semibold tracking-tight mt-auto pt-6">${v}</p>
+      ${sub?`<p class="text-xs mt-1 ${main?'text-white/80':'text-slate-300'}">${sub}</p>`:''}</div>`;
+    const byM = m => money(sum(list.filter(j=>j.method===m), j=>j.total));
+    $('#kpis').innerHTML =
+      kpi('Recaudación total', money(total), `${list.length} trabajo${list.length===1?'':'s'}`, true) +
+      kpi('Ticket promedio', money(list.length ? total/list.length : 0), `${sum(list, j=>sum(j.items,i=>i.qty))} servicios realizados`) +
+      kpi('Descuentos otorgados', money(disc), `${list.filter(j=>j.discountAmount).length} trabajos con descuento`) +
+      kpi('Efectivo', byM('Efectivo'), `<span class="text-sky-700">Transf. ${byM('Transferencia')}</span> · <span class="text-violet-600">Tarj. ${byM('Tarjeta')}</span>`);
+    $('#workerCards').innerHTML = state.workers.map(w => {
+      const wl = list.filter(j => j.workerId === w.id), on = filters.worker === w.id;
+      return `<button data-fw="${w.id}" class="card p-4 text-left border-2 hover:border-accent ${on?'!border-accent':''}">
+        <div class="flex items-center gap-3"><span class="w-10 h-10 rounded-full bg-accent text-white grid place-items-center font-bold">${esc(w.name[0])}</span>
+        <span class="flex-1"><b>${esc(w.name)}</b><br><span class="text-xs text-base-400">${wl.length} trabajo${wl.length===1?'':'s'}</span></span>
+        <span class="font-mono font-bold">${money(sum(wl, j=>j.total))}</span></div>
+        <div class="h-1.5 bg-base-700 rounded-full mt-3"><div class="h-full bg-accent rounded-full" style="width:${total?sum(wl,j=>j.total)/total*100:0}%"></div></div></button>`;
+    }).join('');
+  } else {
+    // El cerrajero ve solo cuántos trabajos hizo; sin recaudación ni datos de otros
+    $('#workerSummary').innerHTML = `<b class="font-mono text-lg">${list.length}</b> trabajo${list.length===1?'':'s'} en el período · <b>${sum(list, j=>sum(j.items,i=>i.qty))}</b> servicios realizados
+      <p class="text-xs text-base-400 mt-1">Podés editar o borrar tus trabajos del día. Los de días anteriores solo los modifica el administrador.</p>`;
+  }
+  $('#jobsContainer').innerHTML = jobsHtml(list);
+}
+$('#periodChips').addEventListener('click', e=>{ const b = e.target.closest('[data-period]'); if (b){ filters.period = b.dataset.period; if (b.dataset.period==='custom' && !filters.from){ filters.from = monthStartStr(); filters.to = todayStr(); } renderTrabajos(); } });
+$('#fFrom').onchange = e => { filters.from = e.target.value; renderTrabajos(); };
+$('#fTo').onchange   = e => { filters.to = e.target.value; renderTrabajos(); };
+$('#filterWorker').onchange = e => { filters.worker = e.target.value; renderTrabajos(); };
+$('#filterSearch').oninput  = e => { filters.q = e.target.value; renderTrabajos(); };
+
+document.addEventListener('click', async e=>{
+  const tk = e.target.closest('[data-ticket]'); if (tk) return openTicket(tk.dataset.ticket);
+  const ed = e.target.closest('[data-edit]'); if (ed) return startEdit(ed.dataset.edit);
+  const fw = e.target.closest('[data-fw]'); if (fw){ filters.worker = filters.worker===fw.dataset.fw ? '' : fw.dataset.fw; return renderTrabajos(); }
+  const del = e.target.closest('[data-del]');
+  if (del){
+    const j = state.jobs.find(x => x.id === del.dataset.del); if (!canModify(j)) return;
+    if (await confirmDialog(`¿Eliminar ${ticketNum(j.num)}?`, `${svcSummary(j)} · ${money(j.total)}. No se puede deshacer.`)){
+      state.jobs = state.jobs.filter(x => x.id !== j.id); if (editingId === j.id) resetForm();
+      saveState(); renderSide(); if (view==='trabajos') renderTrabajos(); toast('Trabajo eliminado');
+    }
+  }
+});
+
+$('#btnExport').onclick = () => {
+  const list = filteredJobs(); if (!list.length) return toast('No hay datos con estos filtros', 'error');
+  const q = v => `"${String(v ?? '').replace(/"/g,'""')}"`;
+  const head = ['N°','Fecha','Cerrajero','Servicios','Subtotal','Descuento','Total','Método de pago','Cliente','Teléfono','Notas'];
+  const rows = list.map(j => [j.num, fmtDate(j.date), j.workerName, svcSummary(j), j.subtotal, j.discountAmount, j.total, j.method, j.client, j.phone, j.notes].map(q).join(';'));
+  download('﻿' + head.map(q).join(';') + '\n' + rows.join('\n'), `trabajos_${todayStr()}.csv`, 'text/csv;charset=utf-8');
+};
+
+// ---------- 8. TICKET ----------
+function discountLabel(j){ return j.discountType === 'percent' ? `Descuento (${j.discountValue}%)` : 'Descuento'; }
+
+/** Texto con formato de WhatsApp (*negrita*). */
+function ticketText(j){
+  const s = state.settings, L = [];
+  L.push(`*${(s.bizName||'').toUpperCase()}*`);
+  if (s.bizSub) L.push(s.bizSub);
+  if (s.bizAddress) L.push(s.bizAddress);
+  if (s.bizPhone) L.push('Tel: ' + s.bizPhone);
+  L.push('', `*Comprobante ${ticketNum(j.num)}*`, `Fecha: ${fmtDate(j.date)}`);
+  if (j.client) L.push(`Cliente: ${j.client}`);
+  if (j.notes) L.push(`Detalle: ${j.notes}`);
+  L.push('──────────────');
+  j.items.forEach(i => L.push(`• ${i.name}${i.qty>1?` (x${i.qty})`:''}: ${money(i.price*i.qty)}`));
+  L.push('──────────────', `Subtotal: ${money(j.subtotal)}`);
+  if (j.discountAmount) L.push(`${discountLabel(j)}: -${money(j.discountAmount)}`);
+  L.push(`*TOTAL: ${money(j.total)}*`, `Método de pago: ${j.method}`, `Atendido por: ${j.workerName}`);
+  if (s.ticketFooter) L.push('', s.ticketFooter);
+  return L.join('\n');
+}
+/** HTML del ticket (vista previa e impresión). */
+function ticketHtml(j){
+  const s = state.settings;
+  const row = (l, r, cls='') => `<div class="flex justify-between gap-3 ${cls}"><span>${l}</span><span class="whitespace-nowrap">${r}</span></div>`;
+  return `
+    <div style="text-align:center">
+      <div style="font-size:18px;font-weight:800;letter-spacing:.5px">${esc((s.bizName||'').toUpperCase())}</div>
+      ${s.bizSub?`<div>${esc(s.bizSub)}</div>`:''}
+      ${s.bizAddress?`<div style="font-size:11px">${esc(s.bizAddress)}</div>`:''}
+      ${s.bizPhone?`<div style="font-size:11px">Tel: ${esc(s.bizPhone)}</div>`:''}
+    </div>
+    <div class="sep"></div>
+    ${row('<b>Comprobante</b>', `<b>${ticketNum(j.num)}</b>`)}
+    ${row('Fecha', fmtDate(j.date))}
+    ${j.client ? row('Cliente', esc(j.client)) : ''}
+    ${j.notes ? `<div style="font-size:11px;color:#444">${esc(j.notes)}</div>` : ''}
+    <div class="sep"></div>
+    ${j.items.map(i => `<div style="margin-bottom:4px"><div>${esc(i.name)}</div>${row(`<span style="color:#555">${i.qty} × ${money(i.price)}</span>`, money(i.price*i.qty))}</div>`).join('')}
+    <div class="sep"></div>
+    ${row('Subtotal', money(j.subtotal))}
+    ${j.discountAmount ? row(discountLabel(j), '-' + money(j.discountAmount)) : ''}
+    <div style="border-top:2px solid #111;margin:6px 0"></div>
+    ${row('<b style="font-size:15px">TOTAL</b>', `<b style="font-size:17px">${money(j.total)}</b>`)}
+    ${row('Pago', esc(j.method))}
+    ${row('Atendió', esc(j.workerName))}
+    ${s.ticketFooter ? `<div class="sep"></div><div style="text-align:center">${esc(s.ticketFooter)}</div>` : ''}`;
+}
+function openTicket(id){
+  const j = state.jobs.find(x => x.id === id); if (!j) return;
+  if (!isAdmin() && j.workerId !== session.workerId) return;   // un cerrajero no ve tickets de otros
+  currentTicket = j;
+  $('#ticketTitle').textContent = 'Ticket ' + ticketNum(j.num);
+  $('#ticketPreview').innerHTML = ticketHtml(j);
+  $('#tkPhone').value = j.phone || '';
+  updatePhoneHint();
+  $('#ticketModal').classList.remove('hidden');
+  // Precarga la fuente del ticket para que la imagen salga con la letra correcta
+  if (document.fonts) document.fonts.load('500 13px "JetBrains Mono"').catch(()=>{});
+}
+async function copyText(t){
+  try { await navigator.clipboard.writeText(t); return true; }
+  catch { // respaldo para navegadores sin permiso de portapapeles
+    const ta = document.createElement('textarea'); ta.value = t; ta.style.position='fixed'; ta.style.opacity='0';
+    document.body.appendChild(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove(); return ok;
+  }
+}
+$('#tkCopy').onclick = async () => toast(await copyText(ticketText(currentTicket)) ? 'Texto copiado: pegalo en WhatsApp' : 'No se pudo copiar', 'ok');
+/**
+ * Convierte un celular argentino al formato internacional de WhatsApp (549 + característica + número).
+ * Acepta: "351 555-1234", "0351 15 555 1234", "+54 9 351 5551234", "11 15 2345 6789".
+ * Devuelve null si no parece un número válido.
+ */
+function waNumber(raw){
+  let d = String(raw || '').replace(/\D/g, '');
+  if (!d) return null;
+  if (d.startsWith('549')) d = d.slice(3);
+  else if (d.startsWith('54')) d = d.slice(2);
+  d = d.replace(/^0/, '');
+  // Con el "15" incluido son 12 dígitos: se quita el 15 que va después de la característica (2, 3 o 4 dígitos)
+  if (d.length === 12){ for (const a of [2,3,4]) if (d.slice(a, a+2) === '15'){ d = d.slice(0,a) + d.slice(a+2); break; } }
+  return d.length === 10 ? '549' + d : null;
+}
+function prettyWa(n){ // muestra "+54 9 351 555-1234" (Buenos Aires: "+54 9 11 2345-6789")
+  const d = n.slice(3), a = d.startsWith('11') ? 2 : 3, r = d.slice(a);
+  return `+54 9 ${d.slice(0,a)} ${r.slice(0,-4)}-${r.slice(-4)}`;
+}
+/* ---- Envío de la IMAGEN del ticket ----
+   WhatsApp no permite que una página mande una imagen directo a un número. Por eso:
+   · Celular: se abre el menú "Compartir" del teléfono con la imagen ya adjunta → WhatsApp → chat del cliente.
+   · PC: se copia la imagen y se abre el chat del cliente en WhatsApp Web → Ctrl+V y Enter. */
+const IS_MOBILE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+const fileName = j => `ticket_${String(j.num).padStart(5,'0')}.png`;
+/** PNG del ticket como Blob, generado al instante (sin esperas, para no perder el permiso del toque). */
+function ticketBlob(j){
+  const b64 = ticketCanvas(j).toDataURL('image/png').split(',')[1], bin = atob(b64), arr = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  return new Blob([arr], { type:'image/png' });
+}
+function canShareImage(){
+  try { return IS_MOBILE && !!navigator.canShare && navigator.canShare({ files:[new File([new Blob(['x'])], 'x.png', { type:'image/png' })] }); }
+  catch { return false; }
+}
+function updatePhoneHint(){
+  const v = $('#tkPhone').value.trim(), n = waNumber(v), h = $('#tkPhoneHint'), share = canShareImage();
+  const who = currentTicket?.client ? ` de ${currentTicket.client}` : '';
+  // En celular se puede compartir aunque no haya número (se elige el chat); en PC hace falta el número
+  $('#tkWa').disabled = !share && !n;
+  const set = (cls, t) => { h.className = 'text-xs mt-1.5 min-h-[1rem] ' + cls; h.textContent = t; };
+  if (v && !n) return set('text-amber-600', 'Revisá el número: característica + número, sin 0 ni 15 (ej: 351 555 1234).');
+  if (share) return set('text-base-400', `Se abre "Compartir" con la imagen: elegí WhatsApp y el chat${who}${n ? ' (' + prettyWa(n) + ')' : ''}.`);
+  if (n) return set('text-emerald-600', `Se copia la imagen y se abre el chat de ${prettyWa(n)}: pegala con Ctrl+V y Enter.`);
+  set('text-base-400', 'Escribí el WhatsApp del cliente para enviarle el ticket.');
+}
+$('#tkPhone').addEventListener('input', updatePhoneHint);
+/** Guarda el número si se cargó o corrigió en el ticket. */
+function savePhone(){
+  const v = $('#tkPhone').value.trim(), j = state.jobs.find(x => x.id === currentTicket.id);
+  if (j && v !== (j.phone || '')){ j.phone = v; currentTicket = j; saveState(); }
+}
+$('#tkWa').onclick = async () => {
+  savePhone();
+  const j = currentTicket, n = waNumber($('#tkPhone').value), blob = ticketBlob(j);
+  // 1) Celular: menú Compartir con la imagen
+  if (canShareImage()){
+    const file = new File([blob], fileName(j), { type:'image/png' });
+    try {
+      await navigator.share({ files:[file], text:`${state.settings.bizName} · Comprobante ${ticketNum(j.num)} · Total ${money(j.total)}` });
+      return;
+    } catch (e){ if (e.name === 'AbortError') return; }   // si lo cancelan, no se hace nada
+  }
+  if (!n) return toast('Escribí el WhatsApp del cliente', 'error');
+  // 2) PC: copiar la imagen y abrir el chat del cliente
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+    window.open(`https://wa.me/${n}`, '_blank');
+    toast('Imagen copiada: en el chat apretá Ctrl+V y Enter');
+  } catch {
+    // 3) Respaldo: descargar la imagen y abrir el chat para adjuntarla
+    downloadBlob(blob, fileName(j));
+    window.open(`https://wa.me/${n}`, '_blank');
+    toast('Se descargó la imagen: adjuntala en el chat con el clip 📎');
+  }
+};
+// Alternativa: el detalle como texto (como antes)
+$('#tkWaText').onclick = () => {
+  savePhone();
+  const n = waNumber($('#tkPhone').value);
+  window.open(`https://wa.me/${n || ''}?text=${encodeURIComponent(ticketText(currentTicket))}`, '_blank');
+};
+function downloadBlob(blob, name){
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+$('#tkPrint').onclick = () => { $('#printArea').innerHTML = `<div class="ticket">${ticketHtml(currentTicket)}</div>`; window.print(); };
+$('#tkPng').onclick = () => downloadBlob(ticketBlob(currentTicket), fileName(currentTicket));
+/** Dibuja el ticket en un canvas para descargarlo como imagen. */
+function ticketCanvas(j){
+  const s = state.settings, W = 420, P = 24, scale = 2;
+  const mono = (size, bold) => `${bold?'700':'500'} ${size}px "JetBrains Mono", ui-monospace, monospace`;
+  const ops = [];   // lista de operaciones de dibujo con su alto
+  const tmp = document.createElement('canvas').getContext('2d');
+  const wrap = (text, font, max) => { tmp.font = font; const words = String(text).split(' '); const out = []; let line = '';
+    words.forEach(w => { const t = line ? line + ' ' + w : w; if (tmp.measureText(t).width > max && line){ out.push(line); line = w; } else line = t; }); if (line) out.push(line); return out; };
+  const center = (t, size, bold) => wrap(t, mono(size,bold), W-2*P).forEach(l => ops.push({ h:size+8, f:c=>{ c.font=mono(size,bold); c.textAlign='center'; c.fillText(l, W/2, 0); } }));
+  const left = (t, size=13, color='#111') => wrap(t, mono(size), W-2*P).forEach(l => ops.push({ h:size+7, f:c=>{ c.font=mono(size); c.fillStyle=color; c.textAlign='left'; c.fillText(l, P, 0); c.fillStyle='#111'; } }));
+  const row = (l, r, size=13, bold=false, color='#111') => ops.push({ h:size+8, f:c=>{ c.font=mono(size,bold); c.fillStyle=color; c.textAlign='left'; c.fillText(l, P, 0); c.textAlign='right'; c.fillText(r, W-P, 0); c.fillStyle='#111'; } });
+  const sep = (dashed=true, w=1) => ops.push({ h:14, f:c=>{ c.save(); c.strokeStyle=dashed?'#999':'#111'; c.lineWidth=w; if (dashed) c.setLineDash([5,4]); c.beginPath(); c.moveTo(P,-3); c.lineTo(W-P,-3); c.stroke(); c.restore(); } });
+
+  center((s.bizName||'').toUpperCase(), 22, true);
+  if (s.bizSub) center(s.bizSub, 13);
+  if (s.bizAddress) center(s.bizAddress, 11);
+  if (s.bizPhone) center('Tel: ' + s.bizPhone, 11);
+  sep();
+  row('Comprobante', ticketNum(j.num), 13, true); row('Fecha', fmtDate(j.date));
+  if (j.client) row('Cliente', j.client);
+  if (j.notes) left(j.notes, 11, '#444');
+  sep();
+  j.items.forEach(i => { left(i.name); row(`${i.qty} × ${money(i.price)}`, money(i.price*i.qty), 12, false, '#555'); });
+  sep();
+  row('Subtotal', money(j.subtotal));
+  if (j.discountAmount) row(discountLabel(j), '-' + money(j.discountAmount));
+  sep(false, 2);
+  row('TOTAL', money(j.total), 18, true);
+  row('Pago', j.method); row('Atendió', j.workerName);
+  if (s.ticketFooter){ sep(); center(s.ticketFooter, 12); }
+
+  const H = P*2 + sum(ops, o => o.h) + 10;
+  const cv = document.createElement('canvas'); cv.width = W*scale; cv.height = H*scale;
+  const c = cv.getContext('2d'); c.scale(scale, scale);
+  c.fillStyle = '#fff'; c.fillRect(0, 0, W, H); c.fillStyle = '#111'; c.textBaseline = 'top';
+  let y = P; ops.forEach(o => { c.save(); c.translate(0, y); o.f(c); c.restore(); y += o.h; });
+  return cv;
+}
+
+// ---------- 9. AJUSTES (admin) ----------
+function renderAjustes(){
+  $$('[data-set]').forEach(i => i.value = state.settings[i.dataset.set] || '');
+  $('#teamList').innerHTML = state.workers.map(w => `
+    <div class="flex items-center gap-2 p-1.5 pl-2 rounded-full bg-base-900">
+      <input data-w-name="${w.id}" value="${esc(w.name)}" class="field flex-1 min-w-0 text-sm !py-1.5 !bg-white !rounded-full">
+      <button data-w-pin="${w.id}" class="px-3 py-1.5 rounded-full bg-base-700 hover:bg-base-600 text-xs font-semibold whitespace-nowrap">${w.pin?'🔒 Cambiar PIN':'Poner PIN'}</button>
+      <button data-w-del="${w.id}" title="Quitar" class="w-8 h-8 rounded hover:bg-red-50 hover:text-red-600 text-base-400">&times;</button>
+    </div>`).join('');
+  const cats = [...new Set(state.services.map(s => s.cat))];
+  $('#svcManage').innerHTML = cats.map(c => `
+    <div class="border border-base-600 rounded-2xl overflow-hidden">
+      <p class="px-4 py-2.5 text-sm font-semibold bg-soft text-accent">${esc(c)}</p>
+      ${state.services.filter(s => s.cat === c).map(s => `
+        <div class="flex items-center gap-2 px-3 py-1.5 border-t border-base-600">
+          <input data-s-name="${s.id}" value="${esc(s.name)}" class="flex-1 min-w-0 bg-transparent text-sm focus:outline-none focus:text-accent">
+          <span class="text-base-400 text-sm">$</span>
+          <input data-s-price="${s.id}" type="number" min="0" value="${s.price}" class="w-28 bg-base-900 border border-transparent rounded-full px-2 py-1 text-right font-mono text-sm focus:outline-none focus:border-accent">
+          <button data-s-del="${s.id}" title="Quitar" class="w-7 h-7 rounded hover:bg-red-50 hover:text-red-600 text-base-400">&times;</button>
+        </div>`).join('')}
+    </div>`).join('');
+  $('#catList').innerHTML = cats.map(c => `<option value="${esc(c)}">`).join('');
+}
+$('#view-ajustes').addEventListener('change', e=>{
+  const t = e.target, d = t.dataset;
+  if (d.set){ state.settings[d.set] = t.value.trim(); renderBiz(); }
+  else if (d.wName){ if (t.value.trim()) workerById(d.wName).name = t.value.trim(); }
+  else if (d.sName){ const s = state.services.find(x => x.id === d.sName); if (t.value.trim()) s.name = t.value.trim(); }
+  else if (d.sPrice){ state.services.find(x => x.id === d.sPrice).price = Math.max(0, +t.value || 0); }
+  else return;
+  saveState(); renderWorkerField(); toast('Guardado ✓');
+});
+$('#view-ajustes').addEventListener('click', async e=>{
+  const wp = e.target.closest('[data-w-pin]'); if (wp) return openPin('worker-set', { workerId: wp.dataset.wPin });
+  const wd = e.target.closest('[data-w-del]');
+  if (wd){
+    const w = workerById(wd.dataset.wDel);
+    if (!await confirmDialog(`¿Quitar a ${w.name}?`, 'Sus trabajos quedan guardados en el historial.', 'Quitar')) return;
+    state.workers = state.workers.filter(x => x.id !== w.id); saveState(); renderAjustes(); renderWorkerField(); return;
+  }
+  const sd = e.target.closest('[data-s-del]');
+  if (sd){ state.services = state.services.filter(x => x.id !== sd.dataset.sDel); saveState(); renderAjustes(); }
+});
+$('#addWorkerForm').onsubmit = e => { e.preventDefault(); state.workers.push({ id:uid(), name:$('#newWorker').value.trim(), pin:null }); saveState(); e.target.reset(); renderAjustes(); renderWorkerField(); toast('Cerrajero agregado'); };
+$('#addSvcForm').onsubmit = e => { e.preventDefault(); state.services.push({ id:uid(), cat:$('#newSvcCat').value.trim(), name:$('#newSvcName').value.trim(), price:+$('#newSvcPrice').value || 0 }); saveState(); $('#newSvcName').value=''; $('#newSvcPrice').value=''; renderAjustes(); toast('Servicio agregado'); };
+$('#btnResetServices').onclick = async () => { if (await confirmDialog('¿Restaurar lista original?', 'Vuelve a los servicios y precios iniciales. Los trabajos cargados no cambian.', 'Restaurar', false)){ state.services = structuredClone(DEFAULT_SERVICES); saveState(); renderAjustes(); } };
+$('#btnChangeAdminPin').onclick = () => openPin('admin-change');
+
+function download(content, name, type){ const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([content], { type })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 500); }
+$('#btnBackup').onclick = () => download(JSON.stringify(state, null, 2), `respaldo_cerrajeria_${todayStr()}.json`, 'application/json');
+$('#fileRestore').onchange = e => {
+  const f = e.target.files[0]; if (!f) return; const r = new FileReader();
+  r.onload = async () => {
+    try { const d = JSON.parse(r.result); if (!Array.isArray(d.jobs)) throw 0;
+      if (!await confirmDialog('¿Restaurar respaldo?', `Se reemplazan los datos actuales por ${d.jobs.length} trabajos del archivo.`, 'Restaurar', false)) return;
+      const pin = state.settings.adminPin; const b = freshState();
+      state = { ...b, ...d, settings:{ ...b.settings, ...d.settings } }; if (!state.settings.adminPin) state.settings.adminPin = pin;
+      saveState(); renderBiz(); resetForm(); renderAjustes(); toast('Respaldo restaurado');
+    } catch { toast('Archivo inválido', 'error'); } e.target.value = '';
+  }; r.readAsText(f);
+};
+$('#btnDemo').onclick = async () => {
+  if (!await confirmDialog('¿Cargar datos de ejemplo?', 'Agrega trabajos ficticios del último mes para probar.', 'Cargar', false)) return;
+  const clients = ['', 'Juan Pérez', '', 'Laura Gómez', 'Taller El Rayo', ''], notes = ['Fiat Cronos', 'Gol Trend', '', 'Peugeot 208', 'Toyota Hilux'];
+  for (let d = 30; d >= 0; d--){
+    const n = 1 + Math.floor(Math.random()*4);
+    for (let k = 0; k < n; k++){
+      const dt = new Date(); dt.setDate(dt.getDate() - d);
+      const pick = [...state.services].sort(()=>Math.random()-.5).slice(0, Math.random()<.7?1:2).map(s => ({ serviceId:s.id, cat:s.cat, name:s.name, price:s.price, qty:1 }));
+      const dtype = Math.random()<.5 ? 'percent' : 'amount', dval = Math.random()<.25 ? (dtype==='percent'?10:5000) : 0;
+      const t = computeTotals(pick, dtype, dval), w = state.workers[Math.floor(Math.random()*state.workers.length)];
+      state.jobs.push({ id:uid(), num:state.nextNum++, createdAt:new Date().toISOString(), createdBy:'admin', date:dateStr(dt), workerId:w.id, workerName:w.name, items:pick,
+        subtotal:t.subtotal, discountType:dtype, discountValue:dval, discountAmount:t.discount, total:t.total,
+        method:['Efectivo','Efectivo','Transferencia','Tarjeta'][Math.floor(Math.random()*4)], client:clients[Math.floor(Math.random()*clients.length)], phone:'', notes:notes[Math.floor(Math.random()*notes.length)] });
+    }
+  }
+  saveState(); toast('Datos de ejemplo cargados');
+};
+$('#btnWipe').onclick = async () => { if (await confirmDialog('¿Borrar todos los trabajos?', 'Se elimina el historial de este dispositivo. Descargá un respaldo antes.', 'Borrar todo')){ state.jobs = []; state.nextNum = 1; saveState(); resetForm(); toast('Trabajos borrados'); } };
+
+// ---------- 10. GENERALES ----------
+window.addEventListener('storage', e=>{
+  if (e.key !== STORAGE_KEY || !session) return;
+  reloadState(); renderSide(); if (view === 'trabajos') renderTrabajos();
+});
+document.addEventListener('visibilitychange', ()=>{
+  if (document.visibilityState === 'visible' && session){ reloadState(); renderSide(); if (view === 'trabajos') renderTrabajos(); }
+});
+$$('[data-close]').forEach(b => b.onclick = () => $('#' + b.dataset.close).classList.add('hidden'));
+['pinModal','ticketModal'].forEach(id => $('#'+id).addEventListener('click', e => { if (e.target.id === id) e.currentTarget.classList.add('hidden'); }));
+document.addEventListener('keydown', e => { if (e.key === 'Escape') ['pinModal','ticketModal'].forEach(id => $('#'+id).classList.add('hidden')); });
+window.addEventListener('resize', () => { if (session && view === 'cargar') renderSide(); });
+
+(function(){ // ícono
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="256" fill="#111"/><g fill="none" stroke="#d4f34a" stroke-width="44" stroke-linecap="round"><circle cx="190" cy="322" r="86"/><path d="M252 260 408 104M354 158l52 52M314 198l36 36"/></g></svg>`;
+  $('#favicon').href = 'data:image/svg+xml,' + encodeURIComponent(svg);
+})();
+
+// ---------- 11. INICIO ----------
+renderBiz();
+try {
+  const s = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
+  if (s && s.role === 'worker' && workerById(s.workerId)) startSession(s); else renderLogin();
+} catch { renderLogin(); }
+</script>
+</body>
+</html>
