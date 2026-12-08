@@ -54,6 +54,11 @@
   .fade-in{ animation:fade .2s ease; } @keyframes fade{ from{opacity:0; transform:translateY(6px);} to{opacity:1; transform:none;} }
   .safe-bottom{ padding-bottom:env(safe-area-inset-bottom); }
   [type=date]{ color-scheme:light; }
+  /* iPhone (Safari): el selector de fecha nativo tiene un ancho mínimo propio y se encimaba con "Cerrajero" */
+  input[type=date]{ -webkit-appearance:none; appearance:none; display:block; width:100%; min-width:0; max-width:100%; min-height:2.95rem; text-align:left; }
+  input[type=date]::-webkit-date-and-time-value{ text-align:left; margin:0; }
+  input[type=date]::-webkit-calendar-picker-indicator{ opacity:.55; }
+  #fWorkerFixed{ min-height:2.95rem; display:flex; align-items:center; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
   /* Tarjeta violeta con brillos suaves (como "Number of Tasks Performed") */
   .glow{ position:relative; overflow:hidden; background:linear-gradient(140deg,#6262dc 0%,#5050cf 100%); color:#fff; border:0; }
   .glow::before, .glow::after{ content:''; position:absolute; border-radius:50%; pointer-events:none; }
@@ -64,6 +69,32 @@
   .bubble{ position:relative; overflow:hidden; }
   .bubble::before{ content:''; position:absolute; left:-20%; right:-20%; top:45%; height:140%; border-radius:50%; background:linear-gradient(180deg,rgba(255,255,255,.75),rgba(255,255,255,.15)); pointer-events:none; }
   .bubble > *{ position:relative; z-index:1; }
+
+  /* ===== Animación "guardado": la llave entra, gira y cierra el candado ===== */
+  #lockFx{ position:fixed; inset:0; z-index:80; display:grid; place-items:center; pointer-events:none; }
+  #lockFx.hidden{ display:none; }
+  #lockFx .fx-bg{ position:absolute; inset:0; background:rgba(230,230,251,.72); backdrop-filter:blur(3px); -webkit-backdrop-filter:blur(3px); animation:fxFade 1.9s ease forwards; }
+  #lockFx .fx-card{ position:relative; width:210px; padding:26px 20px 20px; border-radius:2rem; text-align:center;
+    background:linear-gradient(140deg,#6262dc,#5050cf); color:#fff; box-shadow:0 24px 60px rgba(69,69,192,.35);
+    animation:fxPop 1.9s cubic-bezier(.2,.9,.3,1.2) forwards; }
+  #lockFx svg{ width:120px; height:120px; overflow:visible; }
+  #lockFx .shackle{ transform-box:view-box; transform-origin:50% 50%; animation:fxShackle 1.9s ease forwards; }
+  #lockFx .key{ transform-box:fill-box; transform-origin:0% 50%; animation:fxKeyIn 1.9s ease forwards; }
+  #lockFx .key-turn{ transform-box:fill-box; transform-origin:50% 50%; animation:fxKeyTurn 1.9s ease forwards; }
+  #lockFx .body{ animation:fxBody 1.9s ease forwards; transform-box:fill-box; transform-origin:50% 50%; }
+  #lockFx .fx-text{ font-family:'Clash Grotesk','Satoshi',system-ui,sans-serif; font-weight:600; font-size:1.15rem; margin-top:6px; opacity:0; animation:fxText 1.9s ease forwards; }
+  #lockFx .fx-sub{ font-size:.8rem; opacity:0; animation:fxText 1.9s ease forwards; color:rgba(255,255,255,.8); }
+  @keyframes fxFade   { 0%{opacity:0} 10%{opacity:1} 82%{opacity:1} 100%{opacity:0} }
+  @keyframes fxPop    { 0%{transform:scale(.6);opacity:0} 12%{transform:scale(1);opacity:1} 82%{transform:scale(1);opacity:1} 100%{transform:scale(.92);opacity:0} }
+  @keyframes fxKeyIn  { 0%,10%{transform:translateX(-46px);opacity:0} 16%{opacity:1} 30%,100%{transform:translateX(0);opacity:1} }
+  /* media vuelta de la llave sobre su eje: los dientes pasan de abajo hacia arriba */
+  @keyframes fxKeyTurn{ 0%,32%{transform:scaleY(1)} 40%{transform:scaleY(.12)} 48%,100%{transform:scaleY(-1)} }
+  @keyframes fxShackle{ 0%,48%{transform:translateY(-14px)} 58%{transform:translateY(2px)} 64%,100%{transform:translateY(0)} }
+  @keyframes fxBody   { 0%,57%{transform:scale(1)} 62%{transform:scale(1.06)} 68%,100%{transform:scale(1)} }
+  @keyframes fxText   { 0%,58%{opacity:0;transform:translateY(6px)} 68%,100%{opacity:1;transform:none} }
+  @media (prefers-reduced-motion: reduce){
+    #lockFx *{ animation-duration:.01s !important; animation-delay:0s !important; }
+  }
 
   /* Ticket (vista previa e impresión) */
   .ticket{ background:#fff; color:#111; font-family:'JetBrains Mono',ui-monospace,monospace; font-size:13px; line-height:1.45; }
@@ -98,9 +129,9 @@
       <form id="loginForm" class="card p-6 sm:p-8 max-w-md mx-auto space-y-4" autocomplete="on">
         <div>
           <h2 class="text-xl font-semibold">Ingresar</h2>
-          <p class="text-sm text-base-400">Con el mail y la contraseña que te dio el administrador.</p>
+          <p class="text-sm text-base-400">Cerrajeros: con el usuario y la contraseña que les dio el administrador.</p>
         </div>
-        <div><label class="lbl" for="loginEmail">Mail</label><input id="loginEmail" type="email" autocomplete="username" required class="field w-full" placeholder="tu@mail.com"></div>
+        <div><label class="lbl" for="loginEmail">Usuario o mail</label><input id="loginEmail" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required class="field w-full" placeholder="ej: emanuel"></div>
         <div>
           <label class="lbl" for="loginPass">Contraseña</label>
           <div class="relative">
@@ -134,7 +165,10 @@
         <p id="roleLabel" class="text-xs text-base-400 truncate mt-0.5"></p>
       </div>
       <nav id="deskNav" class="hidden lg:flex ml-6 gap-1"></nav>
-      <button id="btnLogout" class="ml-auto h-10 px-4 rounded-full bg-base-700 hover:bg-red-50 hover:text-red-600 text-sm font-semibold flex items-center gap-2">
+      <button id="btnMyPass" title="Cambiar mi contraseña" class="ml-auto h-10 w-10 rounded-full bg-base-700 hover:bg-base-600 grid place-items-center shrink-0">
+        <svg viewBox="0 0 24 24" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3 20 3"/><path d="m17 6 3 3"/></svg>
+      </button>
+      <button id="btnLogout" class="h-10 px-4 rounded-full bg-base-700 hover:bg-red-50 hover:text-red-600 text-sm font-semibold flex items-center gap-2">
         <svg viewBox="0 0 24 24" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>Salir
       </button>
     </div>
@@ -154,11 +188,11 @@
           <form id="jobForm" class="p-5 space-y-5" autocomplete="off">
             <!-- Fecha (solo día) + Cerrajero -->
             <div class="grid grid-cols-2 gap-3">
-              <div>
+              <div class="min-w-0">
                 <label class="lbl" for="fDate">Fecha</label>
                 <input id="fDate" type="date" required class="field w-full">
               </div>
-              <div>
+              <div class="min-w-0">
                 <label class="lbl" for="fWorker">Cerrajero</label>
                 <select id="fWorker" class="field w-full"></select>
                 <div id="fWorkerFixed" class="hidden field w-full font-semibold"></div>
@@ -180,9 +214,10 @@
                     <input id="msSearch" type="search" placeholder="Escribí para buscar (ej: yale, combinación, apertura)…" class="field w-full text-sm">
                   </div>
                   <div id="msList" class="max-h-72 overflow-y-auto scroll-thin"></div>
-                  <div class="p-2 border-t border-base-600 flex items-center gap-2">
-                    <span id="msCount" class="text-xs text-base-400 flex-1"></span>
-                    <button type="button" id="msDone" class="px-5 py-2 rounded-full bg-black text-white font-semibold text-sm">Listo</button>
+                  <!-- Resumen de lo elegido: cada servicio con su precio y el total -->
+                  <div class="p-3 border-t border-base-600 bg-soft/60 flex items-end gap-3">
+                    <div id="msCount" class="flex-1 min-w-0 text-xs"></div>
+                    <button type="button" id="msDone" class="px-5 py-2 rounded-full bg-black text-white font-semibold text-sm shrink-0">Listo</button>
                   </div>
                 </div>
               </div>
@@ -287,9 +322,12 @@
 
       <div class="card p-5">
         <h3 class="font-bold text-lg mb-1">Equipo</h3>
-        <p class="text-xs text-base-400 mb-3">Podés cambiar el nombre que sale en los tickets y habilitar o deshabilitar el acceso de cada uno.</p>
+        <p class="text-xs text-base-400 mb-3">Creá los usuarios de los cerrajeros, poneles una contraseña nueva si se la olvidan o dalos de baja cuando quieras.</p>
         <div id="teamList" class="space-y-2 mb-3"></div>
-        <p class="text-xs text-base-400 bg-base-900 rounded-2xl p-3">Para sumar un cerrajero nuevo, pedíselo a <b class="text-slate-300">Zippy</b>: se le crea su usuario con mail y contraseña.</p>
+        <button id="btnNewWorker" class="w-full rounded-full bg-black hover:bg-neutral-800 text-white font-semibold py-2 pl-6 pr-2 flex items-center justify-between">
+          <span>Nuevo cerrajero</span>
+          <span class="w-9 h-9 rounded-full bg-neon text-black grid place-items-center text-xl leading-none">+</span>
+        </button>
         <div class="border-t border-base-600 mt-5 pt-4">
           <button id="btnChangePass" class="w-full py-2.5 rounded-full bg-base-700 hover:bg-base-600 text-sm font-semibold">Cambiar mi contraseña</button>
         </div>
@@ -336,6 +374,53 @@
   </form>
 </div>
 
+<!-- ===================== MODAL: ALTA DE CERRAJERO / CONTRASEÑA NUEVA ===================== -->
+<div id="userModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
+  <form id="userForm" class="fade-in w-full sm:max-w-sm bg-white rounded-t-[2rem] sm:rounded-[2rem] p-6 space-y-3 safe-bottom" autocomplete="off">
+    <h3 id="userTitle" class="font-bold text-lg"></h3>
+    <div id="userNameWrap"><label class="lbl" for="uName">Nombre (sale en los tickets)</label><input id="uName" class="field w-full" placeholder="Ej: Emanuel"></div>
+    <div id="userUserWrap">
+      <label class="lbl" for="uUser">Usuario para entrar</label>
+      <input id="uUser" class="field w-full" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Ej: emanuel">
+      <p class="text-xs text-base-400 mt-1">Sin espacios ni acentos. Es lo que va a escribir para ingresar.</p>
+    </div>
+    <div>
+      <label class="lbl" for="uPass">Contraseña</label>
+      <div class="flex gap-2">
+        <input id="uPass" class="field flex-1 min-w-0 font-mono" autocomplete="new-password">
+        <button type="button" id="uGen" class="px-4 rounded-full bg-base-700 hover:bg-base-600 text-sm font-semibold whitespace-nowrap">Generar</button>
+      </div>
+      <p class="text-xs text-base-400 mt-1">Mínimo 6 caracteres. Después él la puede cambiar desde su panel.</p>
+    </div>
+    <p id="userError" class="text-sm text-red-600 min-h-[1.25rem]"></p>
+    <div class="flex gap-2">
+      <button type="button" data-close="userModal" class="flex-1 py-2.5 rounded-full bg-base-700 font-semibold">Cancelar</button>
+      <button id="userSubmit" class="flex-1 py-2.5 rounded-full bg-black hover:bg-neutral-800 text-white font-bold disabled:opacity-60">Guardar</button>
+    </div>
+  </form>
+</div>
+
+<!-- ===================== MODAL: DATOS DE ACCESO PARA PASARLE AL CERRAJERO ===================== -->
+<div id="credsModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
+  <div class="fade-in w-full sm:max-w-sm bg-white rounded-t-[2rem] sm:rounded-[2rem] p-6 space-y-4 safe-bottom">
+    <div class="flex items-center gap-3">
+      <span class="w-10 h-10 rounded-full bg-neon text-black grid place-items-center font-black">✓</span>
+      <h3 id="credsTitle" class="font-bold text-lg"></h3>
+    </div>
+    <div class="glow rounded-[1.6rem] p-5 space-y-2 font-mono text-sm">
+      <p><span class="text-white/70">Link:</span> <span id="credsLink" class="break-all"></span></p>
+      <p><span class="text-white/70">Usuario:</span> <b id="credsUser" class="text-base"></b></p>
+      <p><span class="text-white/70">Contraseña:</span> <b id="credsPass" class="text-base"></b></p>
+    </div>
+    <p class="text-xs text-base-400">Pasáselos ahora: la contraseña no se vuelve a mostrar. Si la pierde, le ponés una nueva desde Equipo.</p>
+    <div class="grid grid-cols-2 gap-2">
+      <button id="credsCopy" class="py-3 rounded-full bg-base-700 hover:bg-base-600 font-semibold text-sm">📋 Copiar</button>
+      <button id="credsWa" class="py-3 rounded-full bg-[#25D366] hover:brightness-105 text-black font-bold text-sm">WhatsApp</button>
+    </div>
+    <button data-close="credsModal" class="w-full py-2.5 rounded-full bg-black text-white font-semibold">Listo</button>
+  </div>
+</div>
+
 <!-- ===================== MODAL: TICKET ===================== -->
 <div id="ticketModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
   <div class="fade-in w-full sm:max-w-md bg-white rounded-t-[2rem] sm:rounded-[2rem] max-h-[95vh] flex flex-col safe-bottom">
@@ -380,6 +465,31 @@
 </div>
 
 <div id="toast" class="hidden"></div>
+<!-- Animación al guardar un trabajo: una llave entra en el candado, gira y lo cierra -->
+<div id="lockFx" class="hidden" aria-live="polite">
+  <div class="fx-bg"></div>
+  <div class="fx-card">
+    <svg viewBox="0 0 120 120" aria-hidden="true">
+      <!-- arco del candado (baja al cerrar) -->
+      <path class="shackle" d="M38 54 V40 a22 22 0 0 1 44 0 V54" fill="none" stroke="#d4f34a" stroke-width="9" stroke-linecap="round"/>
+      <!-- cuerpo -->
+      <g class="body">
+        <rect x="24" y="52" width="72" height="56" rx="16" fill="#fff"/>
+        <circle cx="62" cy="78" r="7" fill="#5050cf"/>
+        <rect x="59" y="80" width="6" height="14" rx="3" fill="#5050cf"/>
+      </g>
+      <!-- llave: entra desde la izquierda y gira en la cerradura -->
+      <g class="key"><g class="key-turn">
+        <circle cx="20" cy="78" r="12" fill="#d4f34a" stroke="#111" stroke-width="5"/>
+        <rect x="30" y="75.5" width="32" height="5" rx="2.5" fill="#111"/>
+        <rect x="49" y="80" width="4.5" height="7" rx="1" fill="#111"/>
+        <rect x="56" y="80" width="4.5" height="5" rx="1" fill="#111"/>
+      </g></g>
+    </svg>
+    <p class="fx-text" id="lockFxText">¡Trabajo guardado!</p>
+    <p class="fx-sub" id="lockFxSub"></p>
+  </div>
+</div>
 <!-- Indicador de "cargando" mientras se habla con la base -->
 <div id="loading" class="hidden fixed top-3 left-1/2 -translate-x-1/2 z-[65] px-4 py-2 rounded-full bg-black text-white text-xs font-semibold flex items-center gap-2 shadow-xl">
   <span class="w-3 h-3 rounded-full border-2 border-white/40 border-t-neon animate-spin"></span> Sincronizando…
@@ -401,6 +511,11 @@
 const SUPABASE_URL = 'https://jkoorbefxiflgmajrdyc.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_LH_n2JUrmqFla36nuU0YcA_t-CDj3D0';   // clave pública (pensada para ir en la página)
 const BRAND = { name:'Confort Car', sub:'Cerrajería automotor' };          // se muestra antes de iniciar sesión
+const BUSINESS_ID = 'confortcar';                                          // negocio de esta app (tabla businesses)
+// Los cerrajeros entran con usuario; por dentro su cuenta usa una dirección derivada de esta
+// (ej: villalon242+confortcar.emanuel@gmail.com). Tiene que coincidir con la de la Edge Function.
+const WORKER_EMAIL_BASE = 'villalon242@gmail.com';
+const EDGE_FN = 'dynamic-api';   // nombre con el que quedó publicada la función en Supabase
 const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: { persistSession:true, autoRefreshToken:true, detectSessionInUrl:true }   // la sesión queda abierta en el dispositivo
 });
@@ -481,7 +596,7 @@ async function loadBase(){
   const [b, services, workers] = await Promise.all([
     q(db.from('businesses').select('*').eq('id', biz).single(), 'No se pudieron leer los datos del negocio'),
     q(db.from('services').select('*').eq('business_id', biz).eq('active', true).order('sort').order('name'), 'No se pudo leer la lista de servicios'),
-    q(db.from('profiles').select('id,name,role,active').eq('business_id', biz).order('name'), 'No se pudo leer el equipo')
+    q(db.from('profiles').select('id,name,role,active,username').eq('business_id', biz).order('name'), 'No se pudo leer el equipo')
   ]);
   state.business = b;
   state.settings = { bizName:b.name, bizSub:b.subtitle, bizPhone:b.phone, bizAddress:b.address, ticketFooter:b.ticket_footer };
@@ -558,14 +673,22 @@ function showLogin(msg=''){
   document.body.classList.remove('admin');
 }
 $('#togglePass').onclick = () => { const p = $('#loginPass'); p.type = p.type === 'password' ? 'text' : 'password'; $('#togglePass').textContent = p.type === 'password' ? 'Ver' : 'Ocultar'; };
+/** "emanuel" → villalon242+confortcar.emanuel@gmail.com ; un mail queda igual. */
+function loginToEmail(v){
+  v = v.trim().toLowerCase();
+  if (v.includes('@')) return v;
+  const user = v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, '');
+  const [local, domain] = WORKER_EMAIL_BASE.split('@');
+  return `${local}+${BUSINESS_ID}.${user}@${domain}`;
+}
 $('#loginForm').addEventListener('submit', async e=>{
   e.preventDefault();
-  const email = $('#loginEmail').value.trim(), password = $('#loginPass').value;
+  const email = loginToEmail($('#loginEmail').value), password = $('#loginPass').value;
   $('#loginError').textContent = ''; $('#btnLogin').disabled = true; $('#btnLoginText').textContent = 'Ingresando…';
   const { data, error } = await db.auth.signInWithPassword({ email, password });
   if (error){
     const m = error.message.toLowerCase();
-    $('#loginError').textContent = m.includes('invalid') ? 'Mail o contraseña incorrectos.'
+    $('#loginError').textContent = m.includes('invalid') ? 'Usuario o contraseña incorrectos.'
       : m.includes('confirm') ? 'Tu usuario todavía no está confirmado. Avisale al administrador.'
       : errorText(error, 'No se pudo ingresar. Probá de nuevo.');
     $('#btnLogin').disabled = false; $('#btnLoginText').textContent = 'Ingresar';
@@ -576,6 +699,8 @@ $('#loginForm').addEventListener('submit', async e=>{
 $('#btnForgot').onclick = async () => {
   const email = $('#loginEmail').value.trim();
   if (!email) return $('#loginError').textContent = 'Escribí tu mail arriba y volvé a tocar "¿Olvidaste tu contraseña?".';
+  // Los cerrajeros no tienen mail: la contraseña nueva se la pone el administrador
+  if (!email.includes('@')) return $('#loginError').textContent = 'Pedile al administrador que te ponga una contraseña nueva (Ajustes → Equipo).';
   const r = await run(() => q(db.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname }), 'No se pudo enviar el mail'));
   if (r !== FAIL) toast('Te mandamos un mail para crear una contraseña nueva');
 };
@@ -583,10 +708,10 @@ $('#btnForgot').onclick = async () => {
 /** Después de iniciar sesión: lee el perfil (rol y negocio) y abre el panel que corresponde. */
 async function enter(user){
   const ok = await run(async () => {
-    const prof = await q(db.from('profiles').select('id,name,role,business_id,active').eq('id', user.id).maybeSingle(), 'No se pudo leer tu usuario');
+    const prof = await q(db.from('profiles').select('id,name,role,business_id,active,username').eq('id', user.id).maybeSingle(), 'No se pudo leer tu usuario');
     if (!prof || !prof.active){
       await db.auth.signOut();
-      showLogin('Tu usuario no está habilitado. Pedile al administrador que te dé acceso.');
+      showLogin(prof ? 'Tu usuario fue dado de baja. Hablá con el administrador.' : 'Tu usuario no está habilitado. Pedile al administrador que te dé acceso.');
       return false;
     }
     session = { role: prof.role === 'admin' ? 'admin' : 'worker', workerId: prof.id, profile: prof };
@@ -605,6 +730,7 @@ function startSession(){
   $$('.worker-only').forEach(el => el.classList.toggle('hidden', isAdmin()));
   resetForm(); $('#savedBar').classList.add('hidden'); lastSavedId = null; showView('cargar');
 }
+$('#btnMyPass').onclick = () => openPw();
 $('#btnLogout').onclick = async () => { closeMs(); await db.auth.signOut(); showLogin(); };
 
 /* Nueva contraseña: al volver del mail de recuperación o desde Ajustes */
@@ -650,6 +776,9 @@ async function showView(v){
 /** Vuelve a leer la vista actual (al volver a la app o cada minuto). */
 async function refreshView(){
   if (!session || document.visibilityState !== 'visible') return;
+  // Si el administrador lo dio de baja mientras tenía la app abierta, se le cierra
+  const { data: me } = await db.from('profiles').select('active').eq('id', session.workerId).maybeSingle();
+  if (me && me.active === false){ await db.auth.signOut(); return showLogin('Tu usuario fue dado de baja. Hablá con el administrador.'); }
   if (view === 'cargar'){ if (await run(loadToday) !== FAIL) renderSide(); }
   if (view === 'trabajos'){ if (await run(loadJobs) !== FAIL) renderTrabajos(); }
 }
@@ -720,7 +849,13 @@ function renderMsList(){
   if (!match.length) html = `<p class="px-3 py-4 text-sm text-base-400">No hay servicios que coincidan.</p>`;
   if (q) html += `<button type="button" id="msCustom" class="w-full px-3 py-3 text-left text-sm text-accent hover:bg-base-700 border-t border-base-600">+ Agregar “${esc($('#msSearch').value.trim())}” como servicio manual</button>`;
   $('#msList').innerHTML = html;
-  $('#msCount').textContent = `${form.items.length} seleccionado${form.items.length===1?'':'s'} · ${money(sum(form.items,i=>i.price*i.qty))}`;
+  $('#msCount').innerHTML = form.items.length ? `
+    <ul class="max-h-20 overflow-y-auto scroll-thin space-y-0.5 pr-1">
+      ${form.items.map(i => `<li class="flex justify-between gap-2"><span class="truncate text-slate-300">${esc(i.name)}${i.qty>1?` <b>×${i.qty}</b>`:''}</span><span class="font-mono text-base-400 shrink-0">${money(i.price*i.qty)}</span></li>`).join('')}
+    </ul>
+    <p class="flex justify-between gap-2 mt-1 pt-1 border-t border-base-500/60 font-semibold text-slate-200 pr-1">
+      <span>${form.items.length} servicio${form.items.length===1?'':'s'}</span><span class="font-mono">${money(sum(form.items,i=>i.price*i.qty))}</span></p>`
+    : '<p class="text-base-400">Tocá los servicios que hiciste. Podés elegir varios.</p>';
 }
 function toggleService(id){
   if (isSelected(id)) form.items = form.items.filter(i => i.serviceId !== id);
@@ -729,7 +864,7 @@ function toggleService(id){
 }
 function renderSelected(){
   const n = form.items.length;
-  $('#msTriggerText').textContent = n ? `${n} servicio${n===1?'':'s'} seleccionado${n===1?'':'s'}` : 'Buscar y seleccionar servicios…';
+  $('#msTriggerText').textContent = n ? form.items[0].name + (n > 1 ? `  + ${n-1} más` : '') : 'Buscar y seleccionar servicios…';
   $('#msTriggerText').classList.toggle('text-base-400', !n);
   $('#selList').innerHTML = form.items.map((it, i) => `
     <li class="card-soft !rounded-2xl p-3">
@@ -817,7 +952,7 @@ $('#jobForm').addEventListener('submit', async e=>{
   btn.disabled = false;
   if (saved === FAIL) return;            // queda todo cargado en el formulario para reintentar
   const job = rowToJob(saved); jobCache.set(job.id, job);
-  if (wasEditing) toast('Trabajo actualizado');
+  playLockFx(wasEditing ? 'Cambios guardados' : '¡Trabajo guardado!', `${ticketNum(job.num)} · ${money(job.total)}`);
   const keepWorker = isAdmin() ? workerId : null;
   resetForm(); if (keepWorker) renderWorkerField(keepWorker);
   if (await run(loadToday) !== FAIL) renderSide();
@@ -827,6 +962,16 @@ $('#jobForm').addEventListener('submit', async e=>{
   $('#savedBar').classList.remove('hidden');
 });
 let lastSavedId = null;
+/** Animación de la llave cerrando el candado (dura ~1,9 s y no bloquea la pantalla). */
+let lockFxTimer;
+function playLockFx(text, sub=''){
+  const fx = $('#lockFx');
+  $('#lockFxText').textContent = text; $('#lockFxSub').textContent = sub;
+  fx.classList.add('hidden'); void fx.offsetWidth;            // reinicia las animaciones si se guarda dos veces seguidas
+  fx.classList.remove('hidden');
+  if (navigator.vibrate) navigator.vibrate([20, 60, 30]);      // "clic" del candado en Android
+  clearTimeout(lockFxTimer); lockFxTimer = setTimeout(() => fx.classList.add('hidden'), 1950);
+}
 $('#btnSavedTicket').onclick = () => lastSavedId && openTicket(lastSavedId);
 
 function startEdit(id){
@@ -1189,25 +1334,46 @@ function ticketCanvas(j){
   if (s.ticketFooter){ sep(); center(s.ticketFooter, 12); }
 
   const H = P*2 + sum(ops, o => o.h) + 10;
-  const cv = document.createElement('canvas'); cv.width = W*scale; cv.height = H*scale;
+  // Marco lila claro alrededor de la tarjeta blanca (igual que la vista previa)
+  const M = 36, RADIUS = 26;
+  const cv = document.createElement('canvas'); cv.width = (W + M*2)*scale; cv.height = (H + M*2)*scale;
   const c = cv.getContext('2d'); c.scale(scale, scale);
-  c.fillStyle = '#fff'; c.fillRect(0, 0, W, H); c.fillStyle = '#111'; c.textBaseline = 'top';
+  c.fillStyle = '#e6e6fb'; c.fillRect(0, 0, W + M*2, H + M*2);
+  const card = () => { c.beginPath(); if (c.roundRect) c.roundRect(M, M, W, H, RADIUS); else c.rect(M, M, W, H); };
+  c.save(); c.shadowColor = 'rgba(69,69,192,.18)'; c.shadowBlur = 28; c.shadowOffsetY = 10;
+  c.fillStyle = '#fff'; card(); c.fill(); c.restore();
+  c.save(); card(); c.clip();
+  c.translate(M, M); c.fillStyle = '#111'; c.textBaseline = 'top';
   let y = P; ops.forEach(o => { c.save(); c.translate(0, y); o.f(c); c.restore(); y += o.h; });
+  c.restore();
   return cv;
 }
 
 // ---------- 9. AJUSTES (admin) ----------
 function renderAjustes(){
   $$('[data-set]').forEach(i => i.value = state.settings[i.dataset.set] || '');
-  $('#teamList').innerHTML = state.workers.map(w => `
-    <div class="flex items-center gap-2 p-1.5 pl-2 rounded-full bg-base-900 ${w.active?'':'opacity-60'}">
-      <input data-w-name="${w.id}" value="${esc(w.name)}" class="field flex-1 min-w-0 text-sm !py-1.5 !bg-white !rounded-full">
-      <span class="text-xs font-semibold px-2 ${w.role==='admin'?'text-accent':'text-base-400'}">${w.role==='admin'?'Admin':'Cerrajero'}</span>
-      ${w.id === session.workerId ? '<span class="text-xs text-base-400 pr-3">(vos)</span>' : `
-      <label class="flex items-center gap-1.5 pr-3 text-xs font-semibold cursor-pointer">
-        <input type="checkbox" data-w-active="${w.id}" ${w.active?'checked':''} class="w-4 h-4 accent-[#5b5bd6]"> Habilitado
-      </label>`}
-    </div>`).join('');
+  // Activos primero; los dados de baja al final, en gris
+  const team = [...state.workers].sort((a,b) => (b.active - a.active) || (a.role === 'admin' ? -1 : 1) || a.name.localeCompare(b.name));
+  $('#teamList').innerHTML = team.map(w => {
+    const me = w.id === session.workerId, worker = w.role === 'worker';
+    return `
+    <div class="rounded-2xl bg-base-900 p-2.5 ${w.active ? '' : 'opacity-60'}">
+      <div class="flex items-center gap-2">
+        <span class="w-9 h-9 rounded-full ${w.active ? 'bg-accent text-white' : 'bg-base-500 text-white'} grid place-items-center font-bold shrink-0">${esc(w.name[0] || '?')}</span>
+        <input data-w-name="${w.id}" value="${esc(w.name)}" class="field flex-1 min-w-0 text-sm !py-1.5 !bg-white !rounded-full">
+      </div>
+      <div class="flex flex-wrap items-center gap-2 mt-2 pl-11 text-xs">
+        <span class="font-semibold ${worker ? 'text-base-400' : 'text-accent'}">${worker ? 'Cerrajero' : 'Administrador'}</span>
+        ${w.username ? `<span class="text-base-400">· usuario <b class="text-slate-300 font-mono">${esc(w.username)}</b></span>` : ''}
+        ${!w.active ? '<span class="px-2 py-0.5 rounded-full bg-red-50 text-red-600 font-semibold">Dado de baja</span>' : ''}
+        ${me ? '<span class="text-base-400">(vos)</span>' : ''}
+        <span class="flex-1"></span>
+        ${worker && w.active ? `<button data-w-reset="${w.id}" class="px-3 py-1.5 rounded-full bg-white hover:bg-base-700 font-semibold">Nueva contraseña</button>` : ''}
+        ${worker && !me ? (w.active
+          ? `<button data-w-off="${w.id}" class="px-3 py-1.5 rounded-full bg-white text-red-600 hover:bg-red-50 font-semibold">Dar de baja</button>`
+          : `<button data-w-on="${w.id}" class="px-3 py-1.5 rounded-full bg-black text-white font-semibold">Reactivar</button>`) : ''}
+      </div>
+    </div>`; }).join('');
   const cats = [...new Set(state.services.map(s => s.cat))];
   $('#svcManage').innerHTML = cats.map(c => `
     <div class="border border-base-600 rounded-2xl overflow-hidden">
@@ -1233,10 +1399,6 @@ $('#view-ajustes').addEventListener('change', async e=>{
     if (!v) return renderAjustes();
     r = await run(() => q(db.from('profiles').update({ name:v }).eq('id', d.wName), 'No se pudo guardar el nombre'));
     if (r !== FAIL){ workerById(d.wName).name = v; if (d.wName === session.workerId) session.profile.name = v; }
-  } else if (d.wActive !== undefined){
-    r = await run(() => q(db.from('profiles').update({ active:t.checked }).eq('id', d.wActive), 'No se pudo cambiar el acceso'));
-    if (r !== FAIL) workerById(d.wActive).active = t.checked;
-    renderAjustes();
   } else if (d.sName){
     if (!v) return renderAjustes();
     r = await run(() => q(db.from('services').update({ name:v }).eq('id', d.sName), 'No se pudo guardar el servicio'));
@@ -1248,7 +1410,95 @@ $('#view-ajustes').addEventListener('change', async e=>{
   } else return;
   if (r !== FAIL){ renderWorkerField(); toast('Guardado ✓'); }
 });
+/* ----- Equipo: alta, contraseña nueva, baja y reactivación ----- */
+/** Llama a la Edge Function (crea usuarios / cambia contraseñas con la clave secreta, del lado de Supabase). */
+async function callTeamFn(body){
+  const { data, error } = await db.functions.invoke(EDGE_FN, { body });
+  if (error){
+    let msg = 'No se pudo completar la operación';
+    const res = error.context;
+    if (res && typeof res.json === 'function'){
+      if (res.status === 404) msg = `No se encontró la función "${EDGE_FN}" en Supabase. ¿Está publicada con ese nombre?`;
+      else { try { const j = await res.json(); if (j?.error) msg = j.error; } catch {} }
+    } else if (String(error.message || '').toLowerCase().includes('fetch')) msg = 'No se pudo conectar con Supabase. Revisá internet.';
+    throw new Error(msg);
+  }
+  if (data?.error) throw new Error(data.error);
+  return data;
+}
+function genPassword(){
+  const abc = 'abcdefghjkmnpqrstuvwxyz23456789', a = new Uint32Array(8); crypto.getRandomValues(a);
+  return [...a].map(n => abc[n % abc.length]).join('');
+}
+const usernameFrom = v => String(v||'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9._-]/g, '');
+let userCtx = null;   // { mode:'create' } | { mode:'reset', id }
+function openUserModal(mode, id){
+  userCtx = { mode, id };
+  const w = id && workerById(id);
+  $('#userTitle').textContent = mode === 'create' ? 'Nuevo cerrajero' : `Contraseña nueva para ${w.name}`;
+  $('#userNameWrap').classList.toggle('hidden', mode !== 'create');
+  $('#userUserWrap').classList.toggle('hidden', mode !== 'create');
+  $('#uName').value = ''; $('#uUser').value = ''; $('#uPass').value = genPassword(); $('#userError').textContent = '';
+  $('#userSubmit').textContent = mode === 'create' ? 'Crear usuario' : 'Guardar contraseña';
+  $('#userModal').classList.remove('hidden');
+  setTimeout(() => (mode === 'create' ? $('#uName') : $('#uPass')).focus(), 50);
+}
+$('#btnNewWorker').onclick = () => openUserModal('create');
+$('#uGen').onclick = () => { $('#uPass').value = genPassword(); };
+// Sugiere el usuario a partir del nombre (primer nombre, sin acentos)
+$('#uName').addEventListener('input', () => { if (!$('#uUser').dataset.touched) $('#uUser').value = usernameFrom($('#uName').value.split(' ')[0]); });
+$('#uUser').addEventListener('input', () => { $('#uUser').dataset.touched = '1'; });
+$('#userForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const err = m => $('#userError').textContent = m;
+  const pass = $('#uPass').value.trim();
+  if (pass.length < 6) return err('La contraseña debe tener al menos 6 caracteres.');
+  let payload, username;
+  if (userCtx.mode === 'create'){
+    const name = $('#uName').value.trim(); username = usernameFrom($('#uUser').value);
+    if (!name) return err('Poné el nombre del cerrajero.');
+    if (!/^[a-z0-9][a-z0-9._-]{2,29}$/.test(username)) return err('El usuario debe tener al menos 3 caracteres: letras o números, sin espacios.');
+    if (state.workers.some(w => (w.username || '').toLowerCase() === username)) return err(`El usuario "${username}" ya existe. Elegí otro.`);
+    payload = { action:'create', name, username, password:pass };
+  } else {
+    username = workerById(userCtx.id)?.username || '';
+    payload = { action:'reset_password', user_id:userCtx.id, password:pass };
+  }
+  $('#userSubmit').disabled = true;
+  const r = await run(() => callTeamFn(payload));
+  $('#userSubmit').disabled = false;
+  if (r === FAIL) return;
+  $('#userModal').classList.add('hidden'); delete $('#uUser').dataset.touched;
+  if (userCtx.mode === 'create'){
+    const fresh = await run(() => q(db.from('profiles').select('id,name,role,active,username').eq('business_id', state.business.id).order('name'), 'No se pudo leer el equipo'));
+    if (fresh !== FAIL) state.workers = fresh;
+    renderAjustes(); renderWorkerField();
+  }
+  showCreds(userCtx.mode === 'create' ? `${payload.name} ya puede entrar` : 'Contraseña actualizada', username, pass, payload.name || workerById(userCtx.id)?.name);
+});
+/* Datos de acceso para pasarle al cerrajero */
+let credsText = '';
+function showCreds(title, username, pass, name){
+  const link = location.origin + location.pathname;
+  $('#credsTitle').textContent = title; $('#credsLink').textContent = link;
+  $('#credsUser').textContent = username || '(su usuario)'; $('#credsPass').textContent = pass;
+  credsText = `Hola ${name || ''}! Estos son tus datos para cargar los trabajos en ${state.settings.bizName}:\n\nLink: ${link}\nUsuario: ${username}\nContraseña: ${pass}\n\nDespués podés cambiar la contraseña desde el ícono de la llave 🔑.`;
+  $('#credsModal').classList.remove('hidden');
+}
+$('#credsCopy').onclick = async () => toast(await copyText(credsText) ? 'Datos copiados' : 'No se pudo copiar', 'ok');
+$('#credsWa').onclick = () => window.open('https://wa.me/?text=' + encodeURIComponent(credsText), '_blank');
+
 $('#view-ajustes').addEventListener('click', async e=>{
+  const wr = e.target.closest('[data-w-reset]'); if (wr) return openUserModal('reset', wr.dataset.wReset);
+  const off = e.target.closest('[data-w-off]'), on = e.target.closest('[data-w-on]');
+  if (off || on){
+    const w = workerById((off || on).dataset[off ? 'wOff' : 'wOn']), active = !!on;
+    if (off && !await confirmDialog(`¿Dar de baja a ${w.name}?`, 'No va a poder entrar más a la app (si la tiene abierta, se le cierra). Sus trabajos quedan en el historial. Lo podés reactivar cuando quieras.', 'Dar de baja')) return;
+    const r = await run(() => q(db.from('profiles').update({ active }).eq('id', w.id).select('id'), 'No se pudo cambiar el acceso'));
+    if (r === FAIL) return;
+    w.active = active; renderAjustes(); renderWorkerField();
+    return toast(active ? `${w.name} reactivado` : `${w.name} dado de baja`);
+  }
   const sd = e.target.closest('[data-s-del]');
   if (sd){
     const s = state.services.find(x => x.id === sd.dataset.sDel);
@@ -1288,8 +1538,8 @@ $('#btnExportAll').onclick = async () => {
 document.addEventListener('visibilitychange', refreshView);
 setInterval(refreshView, 60000);
 $$('[data-close]').forEach(b => b.onclick = () => $('#' + b.dataset.close).classList.add('hidden'));
-['pwModal','ticketModal'].forEach(id => $('#'+id).addEventListener('click', e => { if (e.target.id === id) e.currentTarget.classList.add('hidden'); }));
-document.addEventListener('keydown', e => { if (e.key === 'Escape') ['pwModal','ticketModal'].forEach(id => $('#'+id).classList.add('hidden')); });
+['pwModal','ticketModal','userModal','credsModal'].forEach(id => $('#'+id).addEventListener('click', e => { if (e.target.id === id) e.currentTarget.classList.add('hidden'); }));
+document.addEventListener('keydown', e => { if (e.key === 'Escape') ['pwModal','ticketModal','userModal','credsModal'].forEach(id => $('#'+id).classList.add('hidden')); });
 window.addEventListener('resize', () => { if (session && view === 'cargar') renderSide(); });
 
 (function(){ // ícono
