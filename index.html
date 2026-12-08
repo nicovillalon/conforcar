@@ -344,6 +344,11 @@
           <input data-set="bizAlias" class="field w-full font-mono" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="ej: confort.car.mp">
           <p class="text-xs text-base-400 mt-1">Sale en el ticket solo cuando el cliente paga por transferencia.</p>
         </div>
+        <div>
+          <label class="lbl">Link para dejar reseñas</label>
+          <input data-set="bizReview" type="url" class="field w-full" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="ej: https://g.page/r/XXXXXXXX/review">
+          <p class="text-xs text-base-400 mt-1">Sale al pie del ticket con "¿Te gustó el servicio? Dejanos tu reseña". En Google: Perfil de Empresa → <b>Pedir reseñas</b> → copiar el link.</p>
+        </div>
         <div><label class="lbl">Mensaje al pie del ticket</label><input data-set="ticketFooter" class="field w-full"></div>
       </div>
 
@@ -653,7 +658,7 @@ async function loadBase(){
     q(db.from('profiles').select('id,name,role,active,username,commission_pct').eq('business_id', biz).order('name'), 'No se pudo leer el equipo')
   ]);
   state.business = b;
-  state.settings = { bizName:b.name, bizSub:b.subtitle, bizPhone:b.phone, bizAddress:b.address, ticketFooter:b.ticket_footer, bizAlias:b.transfer_alias || '' };
+  state.settings = { bizName:b.name, bizSub:b.subtitle, bizPhone:b.phone, bizAddress:b.address, ticketFooter:b.ticket_footer, bizAlias:b.transfer_alias || '', bizReview:b.review_url || '' };
   state.services = services.map(x => ({ id:x.id, cat:x.category, name:x.name, price:Number(x.price), sort:x.sort,
                                         pct: x.commission_pct == null ? null : Number(x.commission_pct) }));
   state.workers  = workers;
@@ -1235,6 +1240,11 @@ $('#btnExport').onclick = () => {
 // ---------- 8. TICKET ----------
 /** Alias a mostrar en el ticket: solo si pagó por transferencia y el administrador lo cargó. */
 const ticketAlias = j => (j.method === 'Transferencia' && state.settings.bizAlias) ? state.settings.bizAlias : '';
+/** Link de reseñas (si el administrador lo cargó) y su texto. */
+const REVIEW_TEXT = '¿Te gustó el servicio? Dejanos tu reseña ⭐';
+const reviewUrl = () => state.settings.bizReview || '';
+const shortUrl = u => u.replace(/^https?:\/\//i, '').replace(/\/$/, '');
+const reviewMessage = () => reviewUrl() ? `${REVIEW_TEXT}\n${reviewUrl()}` : '';
 function discountLabel(j){ return j.discountType === 'percent' ? `Descuento (${j.discountValue}%)` : 'Descuento'; }
 
 /** Texto con formato de WhatsApp (*negrita*). */
@@ -1254,6 +1264,7 @@ function ticketText(j){
   L.push(`*TOTAL: ${money(j.total)}*`, `Método de pago: ${j.method}`);
   if (ticketAlias(j)) L.push(`Alias para transferir: *${ticketAlias(j)}*`);
   L.push(`Atendido por: ${j.workerName}`);
+  if (reviewUrl()) L.push('', `*${REVIEW_TEXT}*`, reviewUrl());
   if (s.ticketFooter) L.push('', s.ticketFooter);
   return L.join('\n');
 }
@@ -1285,6 +1296,11 @@ function ticketHtml(j){
       <div style="font-size:11px;color:#555">Alias para transferir</div>
       <div style="font-weight:700;font-size:15px;word-break:break-all">${esc(ticketAlias(j))}</div></div>` : ''}
     ${row('Atendió', esc(j.workerName))}
+    ${reviewUrl() ? `<div class="sep"></div>
+      <div style="text-align:center;padding:8px 10px;border-radius:12px;background:#f3f3fd">
+        <div style="font-weight:700">${esc(REVIEW_TEXT)}</div>
+        <a href="${esc(reviewUrl())}" target="_blank" rel="noopener" style="color:#4545c0;font-size:11px;word-break:break-all">${esc(shortUrl(reviewUrl()))}</a>
+      </div>` : ''}
     ${s.ticketFooter ? `<div class="sep"></div><div style="text-align:center">${esc(s.ticketFooter)}</div>` : ''}`;
 }
 function openTicket(id){
@@ -1370,7 +1386,8 @@ $('#tkWa').onclick = async () => {
   if (canShareImage()){
     const file = new File([blob], fileName(j), { type:'image/png' });
     try {
-      await navigator.share({ files:[file], text:`${state.settings.bizName} · Comprobante ${ticketNum(j.num)} · Total ${money(j.total)}` });
+      const caption = `${state.settings.bizName} · Comprobante ${ticketNum(j.num)} · Total ${money(j.total)}` + (reviewUrl() ? `\n\n${reviewMessage()}` : '');
+      await navigator.share({ files:[file], text: caption });
       return;
     } catch (e){ if (e.name === 'AbortError') return; }   // si lo cancelan, no se hace nada
   }
@@ -1378,12 +1395,13 @@ $('#tkWa').onclick = async () => {
   // 2) PC: copiar la imagen y abrir el chat del cliente
   try {
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-    window.open(`https://wa.me/${n}`, '_blank');
+    // El chat se abre con la invitación a la reseña ya escrita; se pega la imagen y se envían juntos
+    window.open(`https://wa.me/${n}` + (reviewUrl() ? `?text=${encodeURIComponent(reviewMessage())}` : ''), '_blank');
     toast('Imagen copiada: en el chat apretá Ctrl+V y Enter');
   } catch {
     // 3) Respaldo: descargar la imagen y abrir el chat para adjuntarla
     downloadBlob(blob, fileName(j));
-    window.open(`https://wa.me/${n}`, '_blank');
+    window.open(`https://wa.me/${n}` + (reviewUrl() ? `?text=${encodeURIComponent(reviewMessage())}` : ''), '_blank');
     toast('Se descargó la imagen: adjuntala en el chat con el clip 📎');
   }
 };
@@ -1438,6 +1456,22 @@ function ticketCanvas(j){
     }});
   }
   row('Atendió', j.workerName);
+  if (reviewUrl()){
+    sep();
+    // Recuadro lila con la invitación y la dirección (la dirección se corta por caracteres: no tiene espacios)
+    const txt = wrap(REVIEW_TEXT, mono(13, true), W-2*P-24);
+    tmp.font = mono(11); const url = shortUrl(reviewUrl()), urlLines = []; let cur = '';
+    for (const ch of url){ if (tmp.measureText(cur + ch).width > W-2*P-24){ urlLines.push(cur); cur = ch; } else cur += ch; }
+    if (cur) urlLines.push(cur);
+    const boxH = 14 + txt.length*20 + urlLines.length*16 + 8;
+    ops.push({ h: boxH + 8, f:c=>{
+      c.save(); c.fillStyle = '#f3f3fd'; c.beginPath(); if (c.roundRect) c.roundRect(P, 0, W-2*P, boxH, 12); else c.rect(P, 0, W-2*P, boxH); c.fill(); c.restore();
+      c.textAlign = 'center'; let y = 12;
+      c.fillStyle = '#111'; c.font = mono(13, true); txt.forEach(l => { c.fillText(l, W/2, y); y += 20; });
+      c.fillStyle = '#4545c0'; c.font = mono(11); urlLines.forEach(l => { c.fillText(l, W/2, y); y += 16; });
+      c.fillStyle = '#111';
+    }});
+  }
   if (s.ticketFooter){ sep(); center(s.ticketFooter, 12); }
 
   const H = P*2 + sum(ops, o => o.h) + 10;
@@ -1607,11 +1641,12 @@ function renderAjustes(){
     </div>`).join('');
   $('#catList').innerHTML = cats.map(c => `<option value="${esc(c)}">`).join('');
 }
-const BIZ_COLUMNS = { bizName:'name', bizSub:'subtitle', bizPhone:'phone', bizAddress:'address', ticketFooter:'ticket_footer', bizAlias:'transfer_alias' };
+const BIZ_COLUMNS = { bizName:'name', bizSub:'subtitle', bizPhone:'phone', bizAddress:'address', ticketFooter:'ticket_footer', bizAlias:'transfer_alias', bizReview:'review_url' };
 $('#view-ajustes').addEventListener('change', async e=>{
   const t = e.target, d = t.dataset, v = t.value.trim();
   let r;
   if (d.set){
+    if (d.set === 'bizReview' && v && !/^https?:\/\//i.test(v)){ t.value = 'https://' + v; return t.dispatchEvent(new Event('change', { bubbles:true })); }
     r = await run(() => q(db.from('businesses').update({ [BIZ_COLUMNS[d.set]]: v }).eq('id', state.business.id), 'No se pudo guardar'));
     if (r !== FAIL){ state.settings[d.set] = v; renderBiz(); }
   } else if (d.wName){
