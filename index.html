@@ -307,6 +307,28 @@
       <div id="jobsContainer" class="card"></div>
     </div>
 
+    <!-- ===================== VISTA: LIQUIDACIÓN (admin) ===================== -->
+    <div id="view-liq" class="hidden space-y-5">
+      <div class="card p-4 space-y-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <h2 class="font-bold text-lg mr-auto">Liquidación de comisiones</h2>
+          <button id="btnLiqPrint" class="text-sm font-semibold px-4 py-2.5 rounded-full bg-base-700 hover:bg-base-600">Imprimir / PDF</button>
+          <button id="btnLiqCsv" class="text-sm font-semibold px-5 py-2.5 rounded-full bg-black hover:bg-neutral-800 text-white">Exportar Excel/CSV</button>
+        </div>
+        <div id="liqWorkers" class="flex flex-wrap gap-2"></div>
+        <div class="flex flex-wrap gap-2 items-center">
+          <div id="liqPeriods" class="flex flex-wrap gap-2"></div>
+          <div id="liqRange" class="hidden items-center gap-2 text-sm">
+            <input id="liqFrom" type="date" class="field text-sm !w-auto"> a <input id="liqTo" type="date" class="field text-sm !w-auto">
+          </div>
+        </div>
+      </div>
+      <div id="liqNotice"></div>
+      <p id="liqTitle" class="text-sm text-base-400 px-1"></p>
+      <div id="liqKpis" class="grid grid-cols-2 xl:grid-cols-4 gap-3"></div>
+      <div id="liqDetail" class="card overflow-hidden"></div>
+    </div>
+
     <!-- ===================== VISTA: AJUSTES (admin) ===================== -->
     <div id="view-ajustes" class="hidden grid grid-cols-1 xl:grid-cols-2 gap-5 items-start">
       <div class="card p-5 space-y-3">
@@ -342,7 +364,7 @@
         <div class="flex flex-wrap items-center gap-2 mb-1">
           <h3 class="font-bold text-lg mr-auto">Servicios y precios base</h3>
         </div>
-        <p class="text-xs text-base-400 mb-4">Los cambios se guardan solos. Los trabajos ya cargados conservan su precio.</p>
+        <p class="text-xs text-base-400 mb-4">Los cambios se guardan solos. Los trabajos ya cargados conservan su precio. En "% cerrajero" podés poner un porcentaje especial para ese servicio; vacío = usa el % de cada cerrajero.</p>
         <div id="svcManage" class="grid lg:grid-cols-2 gap-3 mb-4"></div>
         <form id="addSvcForm" class="grid grid-cols-2 sm:grid-cols-[1fr_1fr_130px_auto] gap-2">
           <input id="newSvcCat" list="catList" required placeholder="Categoría" class="field text-sm"><datalist id="catList"></datalist>
@@ -556,6 +578,7 @@ function rowToJob(r){
     items:(r.items || []).map(i => ({ serviceId:i.service_id || null, cat:i.category || '', name:i.name, price:Number(i.price) || 0, qty:Number(i.qty) || 1 })),
     subtotal:Number(r.subtotal), discountType:r.discount_type, discountValue:Number(r.discount_value),
     discountAmount:Number(r.discount_amount), total:Number(r.total), method:r.method,
+    commission:Number(r.commission || 0), commissionPct:Number(r.commission_pct || 0),
     client:r.client || '', phone:r.phone || '', notes:r.notes || ''
   };
 }
@@ -601,21 +624,22 @@ async function loadBase(){
   const [b, services, workers] = await Promise.all([
     q(db.from('businesses').select('*').eq('id', biz).single(), 'No se pudieron leer los datos del negocio'),
     q(db.from('services').select('*').eq('business_id', biz).eq('active', true).order('sort').order('name'), 'No se pudo leer la lista de servicios'),
-    q(db.from('profiles').select('id,name,role,active,username').eq('business_id', biz).order('name'), 'No se pudo leer el equipo')
+    q(db.from('profiles').select('id,name,role,active,username,commission_pct').eq('business_id', biz).order('name'), 'No se pudo leer el equipo')
   ]);
   state.business = b;
   state.settings = { bizName:b.name, bizSub:b.subtitle, bizPhone:b.phone, bizAddress:b.address, ticketFooter:b.ticket_footer, bizAlias:b.transfer_alias || '' };
-  state.services = services.map(x => ({ id:x.id, cat:x.category, name:x.name, price:Number(x.price), sort:x.sort }));
+  state.services = services.map(x => ({ id:x.id, cat:x.category, name:x.name, price:Number(x.price), sort:x.sort,
+                                        pct: x.commission_pct == null ? null : Number(x.commission_pct) }));
   state.workers  = workers;
   renderBiz();
 }
 /** Trae los trabajos entre dos fechas (la base ya filtra lo que cada usuario puede ver). Pagina de a 1000. */
-async function fetchJobs(from, to){
+async function fetchJobs(from, to, workerId = null){
   const out = [], size = 1000;
   for (let i = 0; ; i += size){
-    const rows = await q(
-      db.from('jobs').select('*').eq('business_id', state.business.id).gte('date', from).lte('date', to)
-        .order('date', { ascending:false }).order('num', { ascending:false }).range(i, i + size - 1),
+    let query = db.from('jobs').select('*').eq('business_id', state.business.id).gte('date', from).lte('date', to);
+    if (workerId) query = query.eq('worker_id', workerId);
+    const rows = await q(query.order('date', { ascending:false }).order('num', { ascending:false }).range(i, i + size - 1),
       'No se pudieron leer los trabajos');
     out.push(...rows);
     if (rows.length < size) break;
@@ -755,11 +779,12 @@ db.auth.onAuthStateChange((event) => {
 
 // ---------- 5. NAVEGACIÓN ----------
 const ICONS = {
+  liq:'<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 10v4M18 10v4"/>',
   cargar:'<path d="M12 5v14M5 12h14"/>',
   trabajos:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
   ajustes:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>'
 };
-const navItems = () => isAdmin() ? [['cargar','Cargar'],['trabajos','Historial'],['ajustes','Ajustes']] : [['cargar','Cargar'],['trabajos','Mis trabajos']];
+const navItems = () => isAdmin() ? [['cargar','Cargar'],['trabajos','Historial'],['liq','Liquidación'],['ajustes','Ajustes']] : [['cargar','Cargar'],['trabajos','Mis trabajos']];
 function renderNav(){
   const items = navItems();
   $('#mobileNav').innerHTML = `<div class="grid" style="grid-template-columns:repeat(${items.length},1fr)">` + items.map(([id,l]) => `
@@ -769,14 +794,15 @@ function renderNav(){
   $('#deskNav').innerHTML = items.map(([id,l]) => `<button data-view="${id}" class="px-4 py-2 rounded-full text-sm font-semibold ${view===id?'bg-black text-white':'text-base-400 hover:text-black hover:bg-base-700'}">${l}</button>`).join('');
 }
 async function showView(v){
-  if (!isAdmin() && v === 'ajustes') v = 'cargar';
+  if (!isAdmin() && (v === 'ajustes' || v === 'liq')) v = 'cargar';
   view = v;
-  ['cargar','trabajos','ajustes'].forEach(id => $('#view-'+id).classList.toggle('hidden', id !== v));
+  ['cargar','trabajos','liq','ajustes'].forEach(id => $('#view-'+id).classList.toggle('hidden', id !== v));
   renderNav();
   // Se muestra lo que ya hay y se actualiza con la base
   if (v === 'cargar'){ renderSide(); if (await run(loadToday) !== FAIL && view === 'cargar') renderSide(); }
   if (v === 'trabajos'){ renderTrabajos(); if (await run(loadJobs) !== FAIL && view === 'trabajos') renderTrabajos(); }
   if (v === 'ajustes') renderAjustes();
+  if (v === 'liq') reloadLiq();
 }
 /** Vuelve a leer la vista actual (al volver a la app o cada minuto). */
 async function refreshView(){
@@ -1102,7 +1128,7 @@ function renderTrabajos(){
       const wl = list.filter(j => j.workerId === w.id), on = filters.worker === w.id;
       return `<button data-fw="${w.id}" class="card p-4 text-left border-2 hover:border-accent ${on?'!border-accent':''}">
         <div class="flex items-center gap-3"><span class="w-10 h-10 rounded-full bg-accent text-white grid place-items-center font-bold">${esc(w.name[0])}</span>
-        <span class="flex-1"><b>${esc(w.name)}</b><br><span class="text-xs text-base-400">${wl.length} trabajo${wl.length===1?'':'s'}</span></span>
+        <span class="flex-1"><b>${esc(w.name)}</b><br><span class="text-xs text-base-400">${wl.length} trabajo${wl.length===1?'':'s'}${w.role==='worker' ? ` · a pagar <b class="text-accent">${money(sum(wl, j=>j.commission))}</b>` : ''}</span></span>
         <span class="font-mono font-bold">${money(sum(wl, j=>j.total))}</span></div>
         <div class="h-1.5 bg-base-700 rounded-full mt-3"><div class="h-full bg-accent rounded-full" style="width:${total?sum(wl,j=>j.total)/total*100:0}%"></div></div></button>`;
     }).join('');
@@ -1371,6 +1397,114 @@ function ticketCanvas(j){
   return cv;
 }
 
+// ---------- 8b. LIQUIDACIÓN DE COMISIONES (admin) ----------
+let liq = { workerId:null, period:'month', from:'', to:'', jobs:[] };
+const liqWorkers = () => state.workers.filter(w => w.role === 'worker').sort((a,b) => (b.active - a.active) || a.name.localeCompare(b.name));
+function liqBounds(){
+  const now = new Date(), t = todayStr();
+  const ws = new Date(now); ws.setDate(now.getDate() - ((now.getDay() + 6) % 7));        // lunes de esta semana
+  const day = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+  switch (liq.period){
+    case 'week':      return [dateStr(ws), t, 'Esta semana'];
+    case 'lastweek':  return [dateStr(day(ws, -7)), dateStr(day(ws, -1)), 'Semana pasada'];
+    case 'month':     return [monthStartStr(), t, 'Este mes'];
+    case 'lastmonth': return [dateStr(new Date(now.getFullYear(), now.getMonth() - 1, 1)), dateStr(new Date(now.getFullYear(), now.getMonth(), 0)), 'Mes pasado'];
+    default:          return [liq.from || monthStartStr(), liq.to || t, 'Período elegido'];
+  }
+}
+const effPct = j => j.total ? Math.round(j.commission / j.total * 1000) / 10 : 0;   // % real del trabajo
+async function reloadLiq(){
+  const ws = liqWorkers();
+  if (!liq.workerId || !ws.some(w => w.id === liq.workerId)) liq.workerId = ws.find(w => w.active)?.id || ws[0]?.id || null;
+  liq.jobs = [];
+  renderLiq();
+  if (!liq.workerId) return;
+  const [f, t] = liqBounds();
+  const r = await run(() => fetchJobs(f, t, liq.workerId));
+  if (r !== FAIL && view === 'liq'){ liq.jobs = r.sort((a,b) => a.date.localeCompare(b.date) || a.num - b.num); renderLiq(); }
+}
+function renderLiq(){
+  const ws = liqWorkers();
+  $('#liqWorkers').innerHTML = ws.length ? ws.map(w => `<button data-liq-w="${w.id}" aria-pressed="${liq.workerId===w.id}" class="chip px-4 py-2 rounded-full border border-base-500 bg-base-900 text-sm ${w.active?'':'opacity-60'}">${esc(w.name)} · ${Number(w.commission_pct||0)}%${w.active?'':' (baja)'}</button>`).join('')
+    : '<p class="text-sm text-base-400">Todavía no hay cerrajeros. Crealos en Ajustes → Equipo.</p>';
+  $('#liqPeriods').innerHTML = [['week','Esta semana'],['lastweek','Semana pasada'],['month','Este mes'],['lastmonth','Mes pasado'],['custom','Elegir fechas']].map(([id,l]) =>
+    `<button data-liq-p="${id}" class="px-5 py-2 text-sm rounded-full ${liq.period===id?'bg-neon text-black font-semibold':'bg-base-700 text-slate-300 hover:bg-base-600'}">${l}</button>`).join('');
+  $('#liqRange').classList.toggle('hidden', liq.period !== 'custom'); $('#liqRange').classList.toggle('flex', liq.period === 'custom');
+  const [f, t, label] = liqBounds(); $('#liqFrom').value = f; $('#liqTo').value = t;
+  const w = workerById(liq.workerId);
+  if (!w){ ['#liqKpis','#liqDetail','#liqNotice'].forEach(x => $(x).innerHTML = ''); $('#liqTitle').textContent = ''; return; }
+
+  $('#liqNotice').innerHTML = !Number(w.commission_pct) ? `<div class="card-soft p-4 text-sm flex flex-wrap items-center gap-3">
+      <span class="flex-1">${esc(w.name)} tiene <b>0%</b> de comisión. Configuralo en <b>Ajustes → Equipo</b>; se aplica a los trabajos que cargue desde ese momento.</span>
+      <button data-view="ajustes" class="px-4 py-2 rounded-full bg-black text-white text-sm font-semibold">Ir a Ajustes</button></div>` : '';
+  const jobs = liq.jobs, billed = sum(jobs, j => j.total), owed = sum(jobs, j => j.commission);
+  $('#liqTitle').textContent = `${w.name} · ${label}: del ${fmtDate(f)} al ${fmtDate(t)}`;
+  const kpi = (l, v, sub='', main=false) => `<div class="${main?'glow rounded-[1.6rem] col-span-2 xl:col-span-1':'card-soft bubble'} p-5 min-h-[140px] flex flex-col">
+      <p class="text-sm font-medium ${main?'text-white/85':'text-slate-300'}">${l}</p>
+      <p class="text-3xl sm:text-4xl font-semibold tracking-tight mt-auto pt-5">${v}</p>
+      ${sub?`<p class="text-xs mt-1 ${main?'text-white/80':'text-slate-300'}">${sub}</p>`:''}</div>`;
+  $('#liqKpis').innerHTML =
+    kpi('A pagarle', money(owed), `${jobs.length} trabajo${jobs.length===1?'':'s'} · ${billed ? Math.round(owed/billed*100) : 0}% de lo facturado`, true) +
+    kpi('Facturado por ' + esc(w.name), money(billed), `${sum(jobs, j => sum(j.items, i => i.qty))} servicios`) +
+    kpi('Queda para el local', money(billed - owed)) +
+    kpi('Promedio por trabajo', money(jobs.length ? owed/jobs.length : 0), 'de comisión');
+
+  $('#liqDetail').innerHTML = !jobs.length
+    ? '<div class="p-10 text-center text-base-400"><p class="font-semibold">No hay trabajos en este período</p></div>'
+    : `<div class="overflow-x-auto scroll-thin"><table class="w-full text-sm">
+        <thead class="text-left text-xs uppercase tracking-wider text-base-400 bg-base-700/50"><tr>
+          <th class="px-4 py-3">Fecha</th><th class="px-4 py-3">N°</th><th class="px-4 py-3">Servicios</th>
+          <th class="px-4 py-3 text-right">Cobrado</th><th class="px-4 py-3 text-right">%</th><th class="px-4 py-3 text-right">Comisión</th></tr></thead>
+        <tbody class="divide-y divide-base-600">${jobs.map(j => `<tr>
+          <td class="px-4 py-3 font-mono text-xs whitespace-nowrap">${fmtDate(j.date)}</td>
+          <td class="px-4 py-3 font-mono text-xs text-base-400">${String(j.num).padStart(5,'0')}</td>
+          <td class="px-4 py-3 min-w-[220px]">${esc(svcSummary(j))}${j.discountAmount?`<span class="text-xs text-emerald-600"> · desc. −${money(j.discountAmount)}</span>`:''}</td>
+          <td class="px-4 py-3 text-right font-mono whitespace-nowrap">${money(j.total)}</td>
+          <td class="px-4 py-3 text-right font-mono text-base-400">${effPct(j)}%</td>
+          <td class="px-4 py-3 text-right font-mono font-bold text-accent whitespace-nowrap">${money(j.commission)}</td></tr>`).join('')}
+        </tbody>
+        <tfoot><tr class="bg-soft font-semibold">
+          <td class="px-4 py-3" colspan="3">Total (${jobs.length} trabajo${jobs.length===1?'':'s'})</td>
+          <td class="px-4 py-3 text-right font-mono">${money(billed)}</td><td></td>
+          <td class="px-4 py-3 text-right font-mono text-accent">${money(owed)}</td></tr></tfoot>
+      </table></div>`;
+}
+$('#liqWorkers').addEventListener('click', e => { const b = e.target.closest('[data-liq-w]'); if (b){ liq.workerId = b.dataset.liqW; reloadLiq(); } });
+$('#liqPeriods').addEventListener('click', e => {
+  const b = e.target.closest('[data-liq-p]'); if (!b) return;
+  if (b.dataset.liqP === 'custom' && liq.period !== 'custom'){ const [f, t] = liqBounds(); liq.from = f; liq.to = t; }
+  liq.period = b.dataset.liqP; reloadLiq();
+});
+$('#liqFrom').onchange = e => { liq.from = e.target.value; reloadLiq(); };
+$('#liqTo').onchange   = e => { liq.to = e.target.value; reloadLiq(); };
+$('#btnLiqCsv').onclick = () => {
+  const w = workerById(liq.workerId); if (!w || !liq.jobs.length) return toast('No hay trabajos para exportar', 'error');
+  const [f, t, label] = liqBounds(), q = v => `"${String(v ?? '').replace(/"/g,'""')}"`;
+  const rows = [[`Liquidación ${w.name} - ${label} (${fmtDate(f)} al ${fmtDate(t)})`], [],
+    ['Fecha','N°','Servicios','Cobrado','% comisión','Comisión'],
+    ...liq.jobs.map(j => [fmtDate(j.date), j.num, svcSummary(j), j.total, effPct(j), j.commission]),
+    [], ['TOTAL', '', `${liq.jobs.length} trabajos`, sum(liq.jobs, j => j.total), '', sum(liq.jobs, j => j.commission)]];
+  download('﻿' + rows.map(r => r.map(q).join(';')).join('\n'), `liquidacion_${usernameFrom(w.name)}_${f}_${t}.csv`, 'text/csv;charset=utf-8');
+};
+$('#btnLiqPrint').onclick = () => {
+  const w = workerById(liq.workerId); if (!w) return;
+  const [f, t, label] = liqBounds(), owed = sum(liq.jobs, j => j.commission), billed = sum(liq.jobs, j => j.total);
+  const td = 'style="padding:5px 6px;border-bottom:1px solid #ddd"', tdr = 'style="padding:5px 6px;border-bottom:1px solid #ddd;text-align:right"';
+  $('#printArea').innerHTML = `<div style="font-family:Satoshi,Arial,sans-serif;color:#111;padding:10px;max-width:760px;margin:0 auto">
+    <h1 style="font-size:20px;margin:0">${esc(state.settings.bizName)} — Liquidación de comisiones</h1>
+    <p style="margin:4px 0 14px;color:#555">${esc(w.name)} · ${label}: del ${fmtDate(f)} al ${fmtDate(t)}</p>
+    <table style="width:100%;border-collapse:collapse;font-size:12px">
+      <tr style="background:#f0f0f7"><th ${td} align="left">Fecha</th><th ${td} align="left">N°</th><th ${td} align="left">Servicios</th><th ${tdr}>Cobrado</th><th ${tdr}>%</th><th ${tdr}>Comisión</th></tr>
+      ${liq.jobs.map(j => `<tr><td ${td}>${fmtDate(j.date)}</td><td ${td}>${String(j.num).padStart(5,'0')}</td><td ${td}>${esc(svcSummary(j))}</td><td ${tdr}>${money(j.total)}</td><td ${tdr}>${effPct(j)}%</td><td ${tdr}>${money(j.commission)}</td></tr>`).join('')}
+      <tr style="font-weight:700"><td ${td} colspan="3">Total (${liq.jobs.length} trabajos)</td><td ${tdr}>${money(billed)}</td><td ${td}></td><td ${tdr}>${money(owed)}</td></tr>
+    </table>
+    <p style="font-size:16px;margin-top:16px"><b>A pagar: ${money(owed)}</b></p>
+    <div style="display:flex;gap:40px;margin-top:50px;font-size:12px;color:#555">
+      <div style="flex:1;border-top:1px solid #999;padding-top:4px">Firma ${esc(state.settings.bizName)}</div>
+      <div style="flex:1;border-top:1px solid #999;padding-top:4px">Recibí conforme: ${esc(w.name)}</div></div></div>`;
+  window.print();
+};
+
 // ---------- 9. AJUSTES (admin) ----------
 function renderAjustes(){
   $$('[data-set]').forEach(i => i.value = state.settings[i.dataset.set] || '');
@@ -1387,6 +1521,8 @@ function renderAjustes(){
       <div class="flex flex-wrap items-center gap-2 mt-2 pl-11 text-xs">
         <span class="font-semibold ${worker ? 'text-base-400' : 'text-accent'}">${worker ? 'Cerrajero' : 'Administrador'}</span>
         ${w.username ? `<span class="text-base-400">· usuario <b class="text-slate-300 font-mono">${esc(w.username)}</b></span>` : ''}
+        ${worker ? `<label class="flex items-center gap-1 font-semibold text-slate-300">· comisión
+          <input data-w-pct="${w.id}" type="number" min="0" max="100" step="0.5" value="${Number(w.commission_pct||0)}" class="w-16 bg-white border border-transparent rounded-full px-2 py-1 text-right font-mono focus:outline-none focus:border-accent">%</label>` : ''}
         ${!w.active ? '<span class="px-2 py-0.5 rounded-full bg-red-50 text-red-600 font-semibold">Dado de baja</span>' : ''}
         ${me ? '<span class="text-base-400">(vos)</span>' : ''}
         <span class="flex-1"></span>
@@ -1399,12 +1535,13 @@ function renderAjustes(){
   const cats = [...new Set(state.services.map(s => s.cat))];
   $('#svcManage').innerHTML = cats.map(c => `
     <div class="border border-base-600 rounded-2xl overflow-hidden">
-      <p class="px-4 py-2.5 text-sm font-semibold bg-soft text-accent">${esc(c)}</p>
+      <p class="px-4 py-2.5 text-sm font-semibold bg-soft text-accent flex"><span class="flex-1">${esc(c)}</span><span class="w-28 text-right text-xs">Precio</span><span class="w-20 text-right text-xs">% cerrajero</span><span class="w-7"></span></p>
       ${state.services.filter(s => s.cat === c).map(s => `
         <div class="flex items-center gap-2 px-3 py-1.5 border-t border-base-600">
           <input data-s-name="${s.id}" value="${esc(s.name)}" class="flex-1 min-w-0 bg-transparent text-sm focus:outline-none focus:text-accent">
           <span class="text-base-400 text-sm">$</span>
           <input data-s-price="${s.id}" type="number" min="0" value="${s.price}" class="w-28 bg-base-900 border border-transparent rounded-full px-2 py-1 text-right font-mono text-sm focus:outline-none focus:border-accent">
+          <input data-s-pct="${s.id}" type="number" min="0" max="100" step="0.5" value="${s.pct ?? ''}" placeholder="% gral" title="% especial para el cerrajero en este servicio (vacío = usa su % general)" class="w-20 bg-base-900 border border-transparent rounded-full px-2 py-1 text-right font-mono text-sm focus:outline-none focus:border-accent placeholder:text-base-400">
           <button data-s-del="${s.id}" title="Quitar" class="w-7 h-7 rounded hover:bg-red-50 hover:text-red-600 text-base-400">&times;</button>
         </div>`).join('')}
     </div>`).join('');
@@ -1425,6 +1562,14 @@ $('#view-ajustes').addEventListener('change', async e=>{
     if (!v) return renderAjustes();
     r = await run(() => q(db.from('services').update({ name:v }).eq('id', d.sName), 'No se pudo guardar el servicio'));
     if (r !== FAIL) state.services.find(x => x.id === d.sName).name = v;
+  } else if (d.wPct){
+    const pct = Math.min(100, Math.max(0, +t.value || 0));
+    r = await run(() => q(db.from('profiles').update({ commission_pct:pct }).eq('id', d.wPct), 'No se pudo guardar el porcentaje'));
+    if (r !== FAIL) workerById(d.wPct).commission_pct = pct;
+  } else if (d.sPct){
+    const pct = t.value === '' ? null : Math.min(100, Math.max(0, +t.value));
+    r = await run(() => q(db.from('services').update({ commission_pct:pct }).eq('id', d.sPct), 'No se pudo guardar el porcentaje'));
+    if (r !== FAIL) state.services.find(x => x.id === d.sPct).pct = pct;
   } else if (d.sPrice){
     const price = Math.max(0, +t.value || 0);
     r = await run(() => q(db.from('services').update({ price }).eq('id', d.sPrice), 'No se pudo guardar el precio'));
@@ -1492,7 +1637,7 @@ $('#userForm').addEventListener('submit', async e => {
   if (r === FAIL) return;
   $('#userModal').classList.add('hidden'); delete $('#uUser').dataset.touched;
   if (userCtx.mode === 'create'){
-    const fresh = await run(() => q(db.from('profiles').select('id,name,role,active,username').eq('business_id', state.business.id).order('name'), 'No se pudo leer el equipo'));
+    const fresh = await run(() => q(db.from('profiles').select('id,name,role,active,username,commission_pct').eq('business_id', state.business.id).order('name'), 'No se pudo leer el equipo'));
     if (fresh !== FAIL) state.workers = fresh;
     renderAjustes(); renderWorkerField();
   }
