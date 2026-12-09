@@ -304,7 +304,8 @@
         <div id="workerCards" class="grid sm:grid-cols-2 xl:grid-cols-3 gap-3"></div>
       </div>
       <!-- Resumen propio (solo cerrajero: cantidad de trabajos, sin recaudación) -->
-      <div id="workerSummary" class="worker-only card-soft bubble p-5 text-sm"></div>
+      <!-- Resumen del cerrajero: su comisión del período (solo ve lo suyo) -->
+      <div id="workerSummary" class="worker-only space-y-3"></div>
 
       <div id="jobsContainer" class="card"></div>
     </div>
@@ -770,7 +771,7 @@ $('#btnForgot').onclick = async () => {
 /** Después de iniciar sesión: lee el perfil (rol y negocio) y abre el panel que corresponde. */
 async function enter(user){
   const ok = await run(async () => {
-    const prof = await q(db.from('profiles').select('id,name,role,business_id,active,username').eq('id', user.id).maybeSingle(), 'No se pudo leer tu usuario');
+    const prof = await q(db.from('profiles').select('id,name,role,business_id,active,username,commission_pct').eq('id', user.id).maybeSingle(), 'No se pudo leer tu usuario');
     if (!prof || !prof.active){
       await db.auth.signOut();
       showLogin(prof ? 'Tu usuario fue dado de baja. Hablá con el administrador.' : 'Tu usuario no está habilitado. Pedile al administrador que te dé acceso.');
@@ -1125,7 +1126,7 @@ function jobsHtml(list, compact=false){
       <thead class="text-left text-xs uppercase tracking-wider text-base-400 bg-base-700/50"><tr>
         <th class="px-4 py-3">N°</th><th class="px-4 py-3">Fecha</th>${isAdmin()?'<th class="px-4 py-3">Cerrajero</th>':''}
         <th class="px-4 py-3">Servicios</th><th class="px-4 py-3 text-right">Subtotal</th><th class="px-4 py-3 text-right">Desc.</th>
-        <th class="px-4 py-3 text-right">Total</th><th class="px-4 py-3">Pago</th><th class="px-4 py-3"></th></tr></thead>
+        <th class="px-4 py-3 text-right">Total</th>${isAdmin()?'':'<th class="px-4 py-3 text-right">Tu comisión</th>'}<th class="px-4 py-3">Pago</th><th class="px-4 py-3"></th></tr></thead>
       <tbody class="divide-y divide-base-600">${list.map(j => `
         <tr class="hover:bg-base-700/40">
           <td class="px-4 py-3 font-mono text-xs text-base-400">${String(j.num).padStart(5,'0')}</td>
@@ -1135,6 +1136,7 @@ function jobsHtml(list, compact=false){
           <td class="px-4 py-3 text-right font-mono">${money(j.subtotal)}</td>
           <td class="px-4 py-3 text-right font-mono whitespace-nowrap">${disc(j)}</td>
           <td class="px-4 py-3 text-right font-mono font-bold">${money(j.total)}</td>
+          ${isAdmin()?'':`<td class="px-4 py-3 text-right font-mono font-bold text-accent whitespace-nowrap">${money(j.commission)}</td>`}
           <td class="px-4 py-3 text-xs ${PAY_STYLE[j.method]||''}">${esc(j.method)}</td>
           <td class="px-4 py-3 text-right whitespace-nowrap">${actions(j)}</td>
         </tr>`).join('')}</tbody></table></div>`;
@@ -1149,6 +1151,7 @@ function jobsHtml(list, compact=false){
         <div class="text-right shrink-0">
           <p class="font-mono font-bold">${money(j.total)}</p>
           ${j.discountAmount?`<p class="text-[11px] font-mono text-emerald-600">desc. −${money(j.discountAmount)}</p>`:''}
+          ${isAdmin()?'':`<p class="text-[11px] font-mono font-semibold text-accent">comisión ${money(j.commission)}</p>`}
           <p class="text-[11px] ${PAY_STYLE[j.method]||''}">${esc(j.method)}</p>
         </div>
       </div>
@@ -1199,9 +1202,21 @@ function renderTrabajos(){
         <div class="h-1.5 bg-base-700 rounded-full mt-3"><div class="h-full bg-accent rounded-full" style="width:${total?sum(wl,j=>j.total)/total*100:0}%"></div></div></button>`;
     }).join('');
   } else {
-    // El cerrajero ve solo cuántos trabajos hizo; sin recaudación ni datos de otros
-    $('#workerSummary').innerHTML = `<b class="font-mono text-lg">${list.length}</b> trabajo${list.length===1?'':'s'} en el período · <b>${sum(list, j=>sum(j.items,i=>i.qty))}</b> servicios realizados
-      <p class="text-xs text-base-400 mt-1">Podés editar o borrar tus trabajos del día. Los de días anteriores solo los modifica el administrador.</p>`;
+    // El cerrajero ve SU comisión del período elegido (la base solo le devuelve sus propios trabajos)
+    const mine = sum(list, j => j.commission), billed = sum(list, j => j.total);
+    const periodName = { today:'hoy', week:'esta semana', month:'este mes', all:'en total', custom:'en el período' }[filters.period];
+    const pct = Number(session.profile.commission_pct || 0);
+    const box = (l, v, sub='', main=false) => `<div class="${main?'glow rounded-[1.6rem] col-span-2 sm:col-span-1':'card-soft bubble'} p-5 min-h-[130px] flex flex-col">
+        <p class="text-sm font-medium ${main?'text-white/85':'text-slate-300'}">${l}</p>
+        <p class="text-3xl sm:text-4xl font-semibold tracking-tight mt-auto pt-4">${v}</p>
+        ${sub?`<p class="text-xs mt-1 ${main?'text-white/80':'text-slate-300'}">${sub}</p>`:''}</div>`;
+    $('#workerSummary').innerHTML = `
+      <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+        ${box('Tu comisión ' + periodName, money(mine), pct ? `Tu porcentaje actual: ${pct}%` : 'Todavía no tenés porcentaje asignado', true)}
+        ${box('Lo que facturaste', money(billed), `${sum(list, j => sum(j.items, i => i.qty))} servicios`)}
+        ${box('Trabajos', list.length, list.length ? `Promedio ${money(mine / list.length)} de comisión` : '')}
+      </div>
+      <p class="text-xs text-base-400 px-1">Podés editar o borrar tus trabajos del día. Los de días anteriores solo los modifica el administrador.</p>`;
   }
   $('#jobsContainer').innerHTML = jobsHtml(list);
 }
